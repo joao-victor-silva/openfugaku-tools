@@ -35,6 +35,14 @@
           600
         ]
       },
+      "capture": {
+        "base": 4294111232,
+        "channel": 2,
+        "irq": 90,
+        "completion_ticks": 145,
+        "timing": "Declared bracketed test value, not measured hardware timing.",
+        "basis": "X-Pro2 5.11 startup worker stores two words to the channel-2 transmit register through the flash PL330 DMA program, polls the channel status word and waits for the bank's status line (capture0 at 0xfff2f000, IRQ 90, from the X-Pro2 research profiles in FujiMod PR #429). completion_ticks is a declared bracketed test value. Active transfers, input timing and capture samples remain unqualified."
+      },
       "flash_aperture": {
         "basis": "The stock X-Pro2 update supplies the inverted NOR contents at DAT offset 0x25c. The application profile starts with the update contents and no captured settings or calibration.",
         "contents": "registered-update",
