@@ -97,7 +97,7 @@ Key ids 2..127 with gaps (103 keys: 2-14, 20-31, 34, 37, 39-45, 51, 59-127),
 so the X-Pro2 has ~30% more scan inputs than the X-T20 — the hybrid
 viewfinder's extra switches.
 
-## 4. What did not propagate: the event translation
+## 4. The event translation: found — a compiled switch, not a table
 
 The X-T20 record's `event_translation` (0xec6e10) maps physical keys to UI
 events: 6-byte rows `[key u16][event u16][flags u16]`, flags ∈ {0, 1},
@@ -105,7 +105,7 @@ terminated by an all-zero row, and its `sha256` covers **rows + one
 terminator row** (xt20: 167*6 = 1002 bytes; xt2: 163*6 = 978 — the extent
 rule differs from the scanner's, which excludes its trailing data).
 
-The X-Pro2 counterpart did not propagate:
+The X-Pro2 counterpart did not propagate, and the reason is now known:
 
 - the two X-T20 readers of the event table (families 75499, 52380) nominate
   **no** xpro2-511 candidates at any grade, nor from X-T2 — the event
@@ -116,10 +116,60 @@ The X-Pro2 counterpart did not propagate:
   255, flags ∈ {0, 1}, events drawn from the family event universe) finds
   one 27-row run at 0xd7fc89 — nothing references it from code
 
-So the `event_translation` table needs X-Pro2-native reversing: start from
-the unrolled scanner dispatch @ 0xb46ec0 (family 5549 — sixteen loads of the
-0xe29a98 table base) and walk its callers until the key→event mapping
-appears. That is the open work for this record.
+**The X-Pro2 compiles the translation as a jump-table switch.** The input
+pipeline, walked from the dispatch to the UI:
+
+| Stage | Address | Role |
+| --- | --- | --- |
+| poll loop | 0xb4859c (family 5573) | walks all 103 rows, splits on the row's kind byte (offset 9) and word1 flags |
+| row handler | 0xb47224 (family 5551) | debounce (bytes +0x14/+0x16..+0x18), then `post(word0, state)` |
+| shutter interlock | 0xb46ea0 (family 5549) | the word1-bit-8 debounced path; posts (key, state) plus a synthetic 0x12 "virtual full-press" id. Its hardcoded ids 0x39/0x83 miss the stock table (the lookup returns −1), and no stock row sets word1 bit 8 — dead code for the stock configuration |
+| queue post | 0xb46e5c (family 5548) | appends `(id, state)` pairs to the ring at 0xe87988, index at 0xe87ad4 |
+| drainer | 0xb47de8 (family 5563) | drains the queue into the processor, clears the index |
+| processor | 0xb47d2c (family 5561) | special-cases ids 3, 0x81, 0xb, 8; forwards to the trampoline |
+| trampoline | 0xb47ca4 (family 5560) | one-shot wake `cb(1,1)` gated by 0xe87a7c, then `cb(key, state)` through the callback cell at 0xe87acc |
+| handler | 0xae11b8 | the registered callback: calls the translator, drops the result on the 0x2047 sentinel, else posts the event via 0xbbbfec |
+| **translator** | **0xae08c0 (family 3404)** | **the switch: `sub r3, r0, #2; cmp r3, #0x7e; ldrls pc, [pc, r3, lsl #2]`** |
+
+The callback registration chain: boot init 0xbbce64 loads 0xae11b8 into r0
+and calls the registrar 0xb489d8, which stores it into 0xe87acc.
+
+The switch: a 127-entry jump table at 0xae08d8 covers keys 2..0x80. Every
+case is `mov/movw r4, #event; b 0xae1118`; keys 17, 18 and 19 share the
+default case, which loads the **no-event sentinel 0x2047**. The shared tail
+0xae1118 adds `| 0x800` for a release (state 0) and `| 0x400` for state 2
+before returning. Two extra behaviors live in the band cases:
+
+- keys 88..105 (`→ 0x301b..0x302c`) and 106..128 (`→ 0x5017..0x502d`)
+  first store `1` into 0xe829e8 / 0xe829e9
+- keys 106..128 return through 0xae117c, which suppresses a repeat event
+  equal to the cached last event at 0xe22782 (equal → forced sentinel)
+- the sentinel tail 0xae1144 special-cases keys 2 and 3 (press) into direct
+  `0xba5d48(0x2f000000 / 0x2f010000)` calls
+
+Extracted mapping (walks 29-31 of the scratch round log): 124 real rows,
+keys 2..128 minus the three sentinel keys. Cross-validation against the
+X-T20: **34 keys map to the same event at the same physical key** (2→7,
+3→8, 8→6, 9→10, 13→48, 14→49, 20→1, 24..27→2..5, 41..43→23..25, …), the
+shutter-speed band 68..86 reproduces the X-T20's 70..89 band shifted by two
+key ids, and the ISO band 106..128 reproduces the X-T20's 108..140 range on
+the same event values. The event vocabulary is the family's; only the
+physical-key numbering is body-specific.
+
+### 4.1 Representing a switch in the record
+
+`EventTranslation` in the schema is table-shaped: `address`, `stride`,
+`sha256` ("of the rows and their terminator") and semantic `rows`. The
+X-Pro2 has no such data table. `event_translation: null` is not available
+either: `ControlIds::ui_event` then returns the physical key unchanged, and
+record validation (crates/catalog-controls/src/lib.rs:1817) would reject
+the translated `inputs[].event` values. The located identities, ready for
+whichever representation is chosen:
+
+- translator function 0xae08c0..0xae11b8 (2296 bytes),
+  sha256 `6d123afb0b0dae3e43e1e5d44fb4b5e32def7cd739b19f00c79df3993eb5727b`
+- jump table 0xae08d8, 127 entries × 4 bytes (508 bytes, no terminator),
+  sha256 `b9d35dd1238b9d3df4c5488f67745cb38c0539b640cdf29ee50936e8bbd2a520`
 
 ## 5. Deliverables and artifacts
 
@@ -133,12 +183,19 @@ appears. That is the open work for this record.
 
 ## 6. Next steps
 
-1. Reverse the X-Pro2's event dispatch (family 5549 dispatch + callers) to
-   locate `event_translation`, then draft `catalog/firmware/xpro2/5.11/
-   control-ids.generated.json` with §3's located facts
-2. With `control-ids` in place, the booted camera (see
+1. Decide the `event_translation` representation for a switch (§4.1): extend
+   the schema with a code-based variant, or record the jump table as the
+   table with its own extent rule — then draft
+   `catalog/firmware/xpro2/5.11/control-ids.generated.json` from §3's
+   scanner facts plus the extracted 124 translation rows
+   (scratch `event_rows.json`)
+2. Two witness facts still lack a source: the kind_1 rows' ADC bounds (an
+   X-T20 record derives them from a ladder table; locate the X-Pro2's) and
+   the `debug_keys` vocabulary (the X-T20's name list came from a firmware
+   key-name table; locate the X-Pro2's)
+3. With `control-ids` in place, the booted camera (see
    `xpro2-emulator-boot.md`) gains timed `--actions` input — the loop with
    the emulation step closes
-3. Propagate the remaining control records (`control-links`,
+4. Propagate the remaining control records (`control-links`,
    `application-startup` — the latter already exists as the hand-built
    loader-start plan, and should be regenerated from these same decodes)
