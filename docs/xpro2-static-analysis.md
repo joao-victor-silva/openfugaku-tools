@@ -300,6 +300,42 @@ wiring prefers the pair's electrical, so `--actions` drives the real
 contacts. 26 of the 109 inputs are linked; only the kind_5 rows remain
 unlinked, as on the X-T20.
 
+### 5.5 The UI-mode family (`ui_mode`, `ui_modes`, `remote_menu`)
+
+The registry's `ui_hdmi_allowed_in_current_mode` locator matches the
+HDMI-allowed-in-current-mode predicate by family. Family 2590 has one
+member per firmware: 0xabbc3c on the X-Pro2 (19 instructions), with
+the verified twins 0xbf02d8 (X-T20) and 0xbf7b0c (X-T2), both 22
+instructions.
+
+The twins load the current mode from a base-plus-offset byte in the
+global state struct — X-T20: `0x11c70e0 + 0x7f64`; X-T2:
+`0x120d8a0 + 0xb1d0` — allow modes {3, 5, 4, 6} (the `and
+mode, #0xfd; cmp #4` pair covers 4 and 6), then load a pointer from the
+literal pool and clear the answer while its object's byte
+(X-T20 +0xd3, X-T2 +0x47) reads 1: the HDMI-forbidden flag, reached
+through a pc-relative indirect load.
+
+The X-Pro2 member differs in exactly the ways the locator names. It
+keeps both bytes in the same global state struct — mode at
+`0x109ce20 + 0xb19c`, forbidden flag at `0x109ce20 + 0xb519`, both
+loaded with direct `movw`/`movt` pairs — so the pc-relative
+current-mode load the locator expects never appears, and the
+HDMI-forbidden check runs before the mode test. It also drops the
+{3, 5} playback allowance: only modes 4 and 6 pass, so HDMI is
+allowed in current mode on this body only for the record/playback
+pair the `and #0xfd` accepts.
+
+0x109ce20 is heavily corroborated as the global state struct base:
+12,785 `movw`/`movt` pair sites across the X-Pro2 corpus build it,
+against 16,242 building the X-T20's 0x11c70e0 and 16,325 the X-T2's
+0x120d8a0 base in their own corpora — each site a function accessing
+one field of the struct. The UI-mode
+facts for this body are therefore: current-mode byte at
+`0x109ce20 + 0xb19c` (absolute 0x10a7fbc), HDMI-forbidden byte at
+`0x109ce20 + 0xb519` (absolute 0x10a8339), allowed modes {4, 6}, and
+the family predicate at 0xabbc3c.
+
 ## 6. Next steps
 
 1. The bindings and links resolve (§5.3, §5.4), verified by
@@ -316,7 +352,16 @@ unlinked, as on the X-T20.
    assignment (§5.3), locate the metering button's transport command,
    and confirm the pair's contacts and the kind_1 threshold table
    against the booted camera's power-on words
-4. The `application-startup.generated.json` record (the X-T20/X-T2
+4. The `facts` ladder: the `ui_hdmi_allowed_in_current_mode` family is
+   decoded (§5.5) — the X-Pro2 keeps the mode and forbidden bytes in
+   the global state struct and lacks the pc-relative load the locator
+   expects, so that variant needs recording before `ui_mode`,
+   `ui_modes`, and `remote_menu` verify. Next rungs:
+   `menu_cursor_set_node` (no candidates — needs fresh anchoring),
+   `usb_service_debug_dispatch` (no candidates), the factory reader
+   0xb95938 (`storage_read_fixed_slice`), and the 63-candidate
+   `usb_service_configuration_write` weeding
+5. The `application-startup.generated.json` record (the X-T20/X-T2
    shape: decoded boot images, initial registers, the loader handoff)
    is generator territory — its first-start locator needs a fresh boot
    receipt, so it follows the same unblock as the runtime
