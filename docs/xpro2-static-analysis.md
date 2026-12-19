@@ -156,46 +156,72 @@ key ids, and the ISO band 106..128 reproduces the X-T20's 108..140 range on
 the same event values. The event vocabulary is the family's; only the
 physical-key numbering is body-specific.
 
-### 4.1 Representing a switch in the record
+### 4.1 Representing a switch in the record — resolved
 
-`EventTranslation` in the schema is table-shaped: `address`, `stride`,
-`sha256` ("of the rows and their terminator") and semantic `rows`. The
-X-Pro2 has no such data table. `event_translation: null` is not available
-either: `ControlIds::ui_event` then returns the physical key unchanged, and
-record validation (crates/catalog-controls/src/lib.rs:1817) would reject
-the translated `inputs[].event` values. The located identities, ready for
-whichever representation is chosen:
+`EventTranslation` is now an untagged enum: the table shape (`EventTable`,
+unchanged, all existing records load as before) and a new `EventSwitch`
+carrying the translator routine identity (`AddressIdentity`), the jump-table
+extent (`EventJumpTable`), and the same semantic rows. `ui_event` reads the
+rows of either shape; validation checks both SHA-256s of a switch. The
+schemas and the generated Python catalog types are regenerated. Located
+identities (verified byte-for-byte):
 
-- translator function 0xae08c0..0xae11b8 (2296 bytes),
+- translator routine 0xae08c0..0xae11b8 (2296 bytes),
   sha256 `6d123afb0b0dae3e43e1e5d44fb4b5e32def7cd739b19f00c79df3993eb5727b`
 - jump table 0xae08d8, 127 entries × 4 bytes (508 bytes, no terminator),
   sha256 `b9d35dd1238b9d3df4c5488f67745cb38c0539b640cdf29ee50936e8bbd2a520`
 
 ## 5. Deliverables and artifacts
 
+- `catalog/firmware/xpro2/5.11/control-ids.generated.json` — the drafted
+  record: the scanner (§3), the reader, the switch translation, 260 debug
+  commands, 103 inputs (one per scanner row, 0 undelivered), validated by
+  `xpro2_control_ids_translate_through_a_compiled_switch_and_validate`
+  (crates/catalog-schemas/tests/catalog_schemas.rs)
 - `scripts/corpus/build_family_index.py` — the committed, generic builder
   (recipe-driven decode, SHA-256 gate, A32 sweep, index build, optional
   store save)
 - scratch (session-local): the built store (`corpus.sqlite`, loads via
-  `fujimod.corpus.Index.open`) and the walk scripts that produced the facts
-  above
+  `fujimod.corpus.Index.open`), the walk scripts that produced the facts
+  above, and `make_control_ids.py` — the generator that produced the record
+  from the located identities
 - this document
+
+### 5.1 The debug vocabulary — located
+
+The X-Pro2 keeps the EXR-era transport vocabulary: a 260-entry table at
+[0x17df6d0, 0x17e0710), 16 bytes per command — NUL-padded name at +0, event
+u16 LE at +12 — terminated by an empty 0xFFFF slot. (A second table follows
+at 0x17e0710: OFF/ON and media/error commands, then a motor-command band
+with 0xb001+ events — different dispatch, not part of this vocabulary.)
+
+Cross-validation against the X-T20: every one of the 260 names appears in
+the X-T20's 264-entry vocabulary (the four extras are its auto-mode lever:
+RL_AUTO/RL_MANUAL, plus DRV-MOV and MET_CN), 181 (name, event) pairs are
+identical, and the remainder keep their meanings on the X-Pro2's own event
+numbering — e.g. EXE_M=1, POWER=6, but BARR_OP=8250 (0x203a), which is
+exactly the switch's event for key 15. The transport injects the same UI
+events the scanner's switch produces.
+
+### 5.2 The witness bounds — derived and verified
+
+The scanner witness fields follow one uniform rule, verified with zero
+violations against both references (X-T20 2.11, X-T2 4.41):
+
+- `input_kind` = `kind_(byte 9 of word 2)` — the stock table uses kinds
+  0, 1, 2, 4 and 5; the poll loop skips kind-3 rows and gates kind-4 (the
+  shutter pair) on the stable byte
+- `source` = word 3
+- `lower` = word 4 & 0xFFFF, `upper` = word 4 >> 16
 
 ## 6. Next steps
 
-1. Decide the `event_translation` representation for a switch (§4.1): extend
-   the schema with a code-based variant, or record the jump table as the
-   table with its own extent rule — then draft
-   `catalog/firmware/xpro2/5.11/control-ids.generated.json` from §3's
-   scanner facts plus the extracted 124 translation rows
-   (scratch `event_rows.json`)
-2. Two witness facts still lack a source: the kind_1 rows' ADC bounds (an
-   X-T20 record derives them from a ladder table; locate the X-Pro2's) and
-   the `debug_keys` vocabulary (the X-T20's name list came from a firmware
-   key-name table; locate the X-Pro2's)
-3. With `control-ids` in place, the booted camera (see
-   `xpro2-emulator-boot.md`) gains timed `--actions` input — the loop with
-   the emulation step closes
-4. Propagate the remaining control records (`control-links`,
+1. Wire `catalog/bodies/xpro2/controls.json`: 28 controls, no bindings —
+   claim scanner rows (`{"kind":"scanner_row","row":"row-N"}`) for the
+   X-Pro2's controls, per the manual, so `--actions` can address them by
+   name
+2. With the bindings in, the booted camera (see `xpro2-emulator-boot.md`)
+   gains timed `--actions` input — the loop with the emulation step closes
+3. Propagate the remaining control records (`control-links`,
    `application-startup` — the latter already exists as the hand-built
    loader-start plan, and should be regenerated from these same decodes)
