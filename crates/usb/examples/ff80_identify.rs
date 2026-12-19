@@ -27,10 +27,12 @@ const SELECTORS: [(&str, InfoSelector); 7] = [
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let mut device_id = std::env::var("FUJIMOD_USB_DEVICE").ok();
+    let mut reclaim = true;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--device" => device_id = Some(args.next().ok_or("--device needs a value")?),
-            _ => return Err("usage: ff80_identify [--device BUS-OR-SERIAL]".into()),
+            "--no-reclaim" => reclaim = false,
+            _ => return Err("usage: ff80_identify [--device BUS-OR-SERIAL] [--no-reclaim]".into()),
         }
     }
     block_on(async {
@@ -50,7 +52,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let [selection] = interfaces.as_slice() else {
             return Err(format!("expected one diagnostic interface, found {}", interfaces.len()).into());
         };
-        let connection = Connection::open(
+        let mut connection = Connection::open(
             device,
             *selection,
             TransferOptions {
@@ -59,17 +61,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             },
         )
         .await?;
-        println!(
-            "device bus {} ports {} product {:#06x}",
-            device.bus_id(),
-            device
-                .port_chain()
-                .iter()
-                .map(|p| format!("{p:02x}"))
-                .collect::<String>(),
-            device.product_id(),
-        );
         connection.set_tool("fujimod-ff80-identify".into());
+        if reclaim {
+            let reclaimed = connection.reclaim_session().await?;
+            println!(
+                "stale session reclaim status: {}",
+                if reclaimed { "0x29 arrived" } else { "none within 500 ms" }
+            );
+        }
         let mut session: Session = connection.begin_session(None).await?;
         for (name, selector) in SELECTORS {
             match session.device_info(selector).await {
