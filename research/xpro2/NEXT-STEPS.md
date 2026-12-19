@@ -24,6 +24,10 @@ X-Pro2 recovery path.
    A NOR patch requires separate layout, integrity, preservation and recovery
    evidence before producing an installation candidate.
 
+The card layout and the step-5 adverse-condition matrix are drafted in
+[SD-QUALIFICATION.md](SD-QUALIFICATION.md); its predicted values come from
+this laboratory's records and its measured cells stay open.
+
 In the reference model, original NOR A still booted without FFSYS/FFBOOT.
 Selecting SD B with those files missing powered off before handoff. That is
 **not** proof of an automatic fallback to A or physical recovery.

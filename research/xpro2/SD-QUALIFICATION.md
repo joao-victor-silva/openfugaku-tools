@@ -1,0 +1,93 @@
+# X-Pro2 SD boot image and step-5 qualification matrix (draft)
+
+Preparation for physical qualification of the FujiMods SD boot image.
+Nothing in this document has been measured on a physical body. Every
+"Predicted" value comes from the laboratory emulator or its records, and
+every "Measured" cell stays open until the body provides it. The steps
+numbering follows [NEXT-STEPS.md](NEXT-STEPS.md); this draft expands the
+preparation side of steps 4–7. It is not an installation instruction.
+
+## 1. Card image layout (the emulator's contract)
+
+The laboratory graphs (`graph-A.json`, `graph-B.json`) and the reproduced
+patch (`prepare.py`, [REPRODUCING.md](REPRODUCING.md)) fix what the boot
+reads. The physical card must provide the same contract:
+
+| Item            | Value                                              | Source                     |
+| --------------- | -------------------------------------------------- | -------------------------- |
+| Card capacity   | 8 GiB (16,777,216 × 512-byte sectors)             | graph `card/format/sectors` |
+| Partition start | sector 8192                                       | graph `card/format`        |
+| Cluster size    | 64 sectors per cluster                            | graph `card/format`        |
+| Volume label    | `CAMERA`                                           | graph `card/format/label`  |
+| Slots          | two: `sd` (slot 1), `sd1` (slot 2)                 | graph `storage/cards`      |
+| Selector        | a card-select input (`card_selector`) picks the boot card | graph device options |
+
+Root files, exact names as the boot ROM requests them:
+
+| File            | Bytes      | SHA-256 (first 16)      | Content                          |
+| --------------- | ---------- | ---------------------- | -------------------------------- |
+| `/FFBOOT.BIN`   | 40,235,008 | `09ef2a0f2719635d…`    | The modified resident image (`ffboot.bin`, the patch output) |
+| `/FFSYS.BIN`    | 2,048      | `946ba2b364ed81d1…`    | The system file (`ffsys.bin`; built from DAT offset 1248, inverted) |
+| `/OPACITY.BIN`  | —          | —                      | The mod's preference file (`f1-default-preferences` asset); the preferences round-trip target |
+
+Unknowns the layout cannot settle: whether the physical boot requires the
+label, the partition geometry, or the exact capacity, and which slot the
+unmodified camera selects first. Step 4 measures the selector; until then
+treat every geometry fact above as the emulator's contract only.
+
+The official update route (`FPUPDATE.DAT` through the update handshake at
+SD `+0x10`, slot 2 `+0xb0`) is out of scope for this image: it rewrites NOR.
+Step 7 keeps it as the last-resort rollback, under its own authorization.
+
+## 2. Writing a candidate card
+
+1. Produce the outputs by [REPRODUCING.md](REPRODUCING.md) steps 1–3 on the
+   verified inputs; confirm `sd_sha256` matches `09ef2a0f…` and
+   `stock_sha256` matches `ed400cde…`.
+2. Take the preference file from the reference patch's default asset; do
+   not hand-write it.
+3. Format a card to the layout above, copy the three files to the root with
+   the exact names, and hash the card copies against the table.
+4. Mark the card read-only before insertion if the media switch allows.
+
+## 3. Step-5 matrix: original boot under adverse card conditions
+
+Every row runs with the **original NOR in place and untouched**; the mod
+image lives on the card only. The matrix passes when each row ends in the
+original boot (or a documented refusal) and no row requires NOR recovery.
+
+| #  | Condition                                       | Purpose                        | Predicted (laboratory)                              | Measured |
+| -- | ----------------------------------------------- | ------------------------------ | -------------------------------------------------- | -------- |
+| 1  | No card, selector at NOR                         | Baseline original boot          | Boots: NOR path A booted without FFSYS/FFBOOT       | open     |
+| 2  | Card present, formatted, no boot files, selector at SD | Card-present-but-empty       | Powers off before handoff (laboratory record)       | open     |
+| 3  | `/FFSYS.BIN` only, no `/FFBOOT.BIN`              | Split dependency               | Unknown until measured                              | open     |
+| 4  | `/FFBOOT.BIN` only, no `/FFSYS.BIN`              | Split dependency               | Unknown until measured                              | open     |
+| 5  | Truncated `/FFBOOT.BIN` (512 B, then 1 MiB)      | Partial read; probes step-6 integrity | Unknown until measured                        | open     |
+| 6  | Corrupt `/FFBOOT.BIN` (flipped bytes at start, middle, end) | Does the body detect it (step 6) | Unknown until measured                  | open     |
+| 7  | Corrupt `/FFSYS.BIN` (flipped bytes)             | Same for the system file        | Unknown until measured                              | open     |
+| 8  | Full mod card in slot 1                          | The intended configuration       | Boots the mod (emulator path B: transferred hash equal, frame equal) | open |
+| 9  | Full mod card in slot 2                          | Second-slot behavior            | Unknown (selector behavior is step 4)               | open     |
+| 10 | Stock card in one slot, mod card in the other    | Mixed slots                      | Unknown until measured                              | open     |
+| 11 | A mod image that faults at handoff               | Recovery from a bad mod          | Unknown until measured; do not assume NOR fallback | open     |
+| 12 | Official 5.11 reinstall via `FPUPDATE.DAT`       | Rollback baseline (rewrites NOR)| The official route; last resort only, own authorization | open |
+
+On the body the emulator's report (error, transferred-byte hash, guest
+frame) is unavailable, so the per-row evidence is: power state, a screen
+photograph, card and lens activity, and which UI booted (stock versus the
+FujiMods SETUP folder). Record the exact selector and button state for
+every row; step 4 owns measuring what they do.
+
+## 4. Run order and stop conditions
+
+1. Rows 1–2 first: they have laboratory predictions, so they test whether
+   the body matches the emulator's selector model before anything else.
+2. Rows 3–4 before any corrupt-data row, so a refusal can be attributed.
+3. Rows 5–7 feed step 6: a body that boots corrupt bytes does not check
+   them, which weakens the mod's recovery story; a body that refuses
+   should have its exact screen recorded.
+4. Row 8 is the payoff row; run it only after 1–7 are recorded.
+5. Rows 9–10 belong with step 4's selector work.
+6. Stop immediately if any row leaves the body unable to reach the original
+   NOR boot; re-verify row 1 with the card out before continuing.
+7. Row 12 stays closed until it is separately authorized; it is the only
+   row that writes NOR.
