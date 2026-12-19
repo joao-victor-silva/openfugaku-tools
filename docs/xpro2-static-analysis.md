@@ -214,14 +214,54 @@ violations against both references (X-T20 2.11, X-T2 4.41):
 - `source` = word 3
 - `lower` = word 4 & 0xFFFF, `upper` = word 4 >> 16
 
+### 5.3 The bindings — wired
+
+`catalog/bodies/xpro2/controls.json` binds the controls to the transport
+vocabulary, and the record claims the inputs those bindings name (the
+wiring resolves a binding's name against the claimed inputs):
+
+- Buttons press their transport commands: EXE_M (menu/OK), K_Q, K_PLAY,
+  DELETE, DISP_B, VIEW (view mode), FUNCTION (the Fn1 default: movie
+  record), FUNCTION2 (the Fn2 default: bright frame), AE-LOCK, AF-LOCK
+- The shutter stages bind S1/S2 through transport inputs (debug-7 /
+  debug-8); the kind_4 pair (keys 2/3, press-depth gated) stays
+  physical, mirroring the X-T20 2.11 and X-T2 4.41 records
+- The focus stick is a pad: four tilt directions (8DIR_U/D/L/R) plus the
+  center press (8DIR_PUSH). The selector is a pad of four buttons
+  (UP/DOWN/LEFT/RIGHT — DRIVE up, film simulation Fn4 left, white balance
+  Fn5 right, AF mode Fn6 down). A pad direction resolves against a
+  "{control}.{direction}" claim; the center press against the control
+- The command dials press their scanned buttons (front: CMD_PUSH, key 31;
+  rear: CMD2_PUSH, key 34) and step through transport-only inputs (front:
+  CMD_LEFT/CMD_RIGHT; rear: CMD2_L/CMD2_R) — the rotary-encoder path is
+  outside the key scanner, so the steps carry no rows. The CMD/CMD2
+  assignment follows the X-T20/X-T2 record convention and is worth
+  pinning with runtime evidence once the emulator runs
+- The dials and the focus-mode selector select their positions through the
+  same vocabulary: exposure compensation (8 positions: ±1/±2/±3 and C),
+  shutter speed (17: B/T/A and the marked speeds), sensitivity (22: A
+  plus the 1/3-stop ISO ladder and H/L), and MF_AF_A/C/M
+
+77 of the 109 inputs are claimed. Unbound, mirroring the family: the
+power switch and viewfinder selector (the lever's positions share one
+event — 33 EVF_OVF at key 44), the diopter control and the latches
+(optical/mechanical), and the metering button (its transport command is
+not located; Fn3 default). Unclaimed rows: the third-stop EV/ISO ladder
+steps no dial position selects, the door/card senses (events 11, 13,
+14, 46, 48, 49), the 'AE' (39) and 'ND' (8257) events, POWER (row-32),
+and the duplicate S1/S2 pairs (keys 4-7, kind_5).
+
 ## 6. Next steps
 
-1. Wire `catalog/bodies/xpro2/controls.json`: 28 controls, no bindings —
-   claim scanner rows (`{"kind":"scanner_row","row":"row-N"}`) for the
-   X-Pro2's controls, per the manual, so `--actions` can address them by
-   name
-2. With the bindings in, the booted camera (see `xpro2-emulator-boot.md`)
-   gains timed `--actions` input — the loop with the emulation step closes
-3. Propagate the remaining control records (`control-links`,
+1. The bindings resolve (§5.3), verified by
+   `xpro2_bindings_locate_against_the_5_11_control_ids`
+   (crates/catalog-wiring/src/lib.rs). Remaining for the timed
+   `--actions` loop on the booted camera: the runtime demonstration,
+   blocked until the unrelated `emulator-exr2-serial` borrow error
+   (another agent's in-flight work) clears — `emulator-boot`'s test
+   build depends on it
+2. Propagate the remaining control records (`control-links`,
    `application-startup` — the latter already exists as the hand-built
    loader-start plan, and should be regenerated from these same decodes)
+3. With runtime evidence once available: pin the CMD/CMD2 dial
+   assignment (§5.3) and locate the metering button's transport command

@@ -530,13 +530,19 @@ fn xpro2_control_ids_translate_through_a_compiled_switch_and_validate() {
     for key in [17u32, 18, 19] {
         assert_eq!(event(key), None);
     }
-    // Every scanner row keeps one input, carrying its translated event, and
-    // the firmware delivers no UI event outside those inputs.
-    assert_eq!(ids.inputs.len(), ids.scanner.count as usize);
+    // Every scanner row keeps one input carrying its translated event, and
+    // the transport-only events join as debug inputs: the shutter stages and
+    // the command-dial steps have no claimed scanner rows of their own.
+    assert_eq!(ids.inputs.len(), 109);
+    assert_eq!(
+        ids.inputs.iter().filter(|input| input.scanner.is_none()).count(),
+        6
+    );
     assert!(ids.undelivered_rows.is_empty());
     for input in &ids.inputs {
-        let scanner = input.scanner.as_ref().expect("scanner input");
-        assert_eq!(ids.ui_event(scanner.witness.physical_key), Some(input.event));
+        if let Some(scanner) = &input.scanner {
+            assert_eq!(ids.ui_event(scanner.witness.physical_key), Some(input.event));
+        }
     }
     // The debug vocabulary locates the transport commands: the shared
     // family names keep their meanings.

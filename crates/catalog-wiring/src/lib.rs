@@ -1955,4 +1955,142 @@ mod tests {
             );
         }
     }
+
+    /// The X-Pro2 5.11 record carries the debug transport vocabulary, and the
+    /// body's controls bind it: every bound control locates without a
+    /// reason, and the binding names match the located inputs.
+    #[test]
+    fn xpro2_bindings_locate_against_the_5_11_control_ids() {
+        let selection = ReferenceCatalog::bundled()
+            .unwrap()
+            .resolve_firmware("xpro2-511")
+            .unwrap();
+        let located = super::locate(&selection).unwrap();
+        let control = |id: &str| {
+            located
+                .controls
+                .iter()
+                .find(|row| row.id == id)
+                .unwrap_or_else(|| panic!("{id} is not located"))
+        };
+        for id in [
+            "ae_lock_button",
+            "af_lock_button",
+            "bright_frame_simulation_button",
+            "delete_button",
+            "disp_back_button",
+            "exposure_compensation_dial",
+            "focus_mode_selector",
+            "focus_stick",
+            "front_command_dial",
+            "menu_ok_button",
+            "movie_record_button",
+            "playback_button",
+            "quick_menu_button",
+            "rear_command_dial",
+            "selector",
+            "sensitivity_dial",
+            "shutter_button",
+            "shutter_speed_dial",
+            "view_mode_button",
+        ] {
+            assert_eq!(control(id).unavailable, None, "{id}");
+        }
+        // Press actions name the transport commands.
+        for (id, key) in [
+            ("menu_ok_button", "EXE_M"),
+            ("quick_menu_button", "K_Q"),
+            ("playback_button", "K_PLAY"),
+            ("delete_button", "DELETE"),
+            ("disp_back_button", "DISP_B"),
+            ("view_mode_button", "VIEW"),
+            ("movie_record_button", "FUNCTION"),
+            ("bright_frame_simulation_button", "FUNCTION2"),
+            ("ae_lock_button", "AE-LOCK"),
+            ("af_lock_button", "AF-LOCK"),
+        ] {
+            assert_eq!(
+                control(id).action("press"),
+                Some(&[key.to_owned()][..]),
+                "{id}"
+            );
+        }
+        // The shutter stages: full press implies the half press.
+        assert_eq!(
+            control("shutter_button").action("half_press"),
+            Some(&["S1".to_owned()][..])
+        );
+        assert_eq!(
+            control("shutter_button").action("full_press"),
+            Some(&["S1".to_owned(), "S2".to_owned()][..])
+        );
+        // The focus stick: four tilt directions plus the center press.
+        let stick = control("focus_stick");
+        for (direction, key) in [
+            ("up", "8DIR_U"),
+            ("down", "8DIR_D"),
+            ("left", "8DIR_L"),
+            ("right", "8DIR_R"),
+        ] {
+            assert_eq!(
+                stick.action(direction),
+                Some(&[key.to_owned()][..]),
+                "{direction}"
+            );
+        }
+        assert_eq!(
+            stick.action("press"),
+            Some(&["8DIR_PUSH".to_owned()][..])
+        );
+        // The selector: the four pad buttons (DRIVE up, Fn4 left, Fn5 right,
+        // Fn6 down).
+        let selector = control("selector");
+        for (direction, key) in [
+            ("up", "UP"),
+            ("down", "DOWN"),
+            ("left", "LEFT"),
+            ("right", "RIGHT"),
+        ] {
+            assert_eq!(
+                selector.action(direction),
+                Some(&[key.to_owned()][..]),
+                "{direction}"
+            );
+        }
+        // The command dials press their buttons and step through the
+        // transport; the steps have no scanner rows of their own.
+        for (id, press, decrease, increase) in [
+            ("front_command_dial", "CMD_PUSH", "CMD_LEFT", "CMD_RIGHT"),
+            ("rear_command_dial", "CMD2_PUSH", "CMD2_L", "CMD2_R"),
+        ] {
+            let dial = control(id);
+            assert_eq!(dial.action("press"), Some(&[press.to_owned()][..]), "{id}");
+            assert_eq!(
+                dial.action("decrease"),
+                Some(&[decrease.to_owned()][..]),
+                "{id}"
+            );
+            assert_eq!(
+                dial.action("increase"),
+                Some(&[increase.to_owned()][..]),
+                "{id}"
+            );
+            assert!(dial.input.is_empty(), "{id}");
+        }
+        // The dials select their positions through the same transport.
+        assert_eq!(control("exposure_compensation_dial").positions.len(), 8);
+        assert_eq!(control("sensitivity_dial").positions.len(), 22);
+        assert_eq!(control("shutter_speed_dial").positions.len(), 17);
+        let position = |id: &str, position: &str| {
+            control(id)
+                .positions
+                .iter()
+                .find(|row| row.position == position)
+                .unwrap_or_else(|| panic!("{id} has no {position} position"))
+        };
+        assert_eq!(position("exposure_compensation_dial", "C").keys, ["E-D=C"]);
+        assert_eq!(position("sensitivity_dial", "A").keys, ["ISO_A"]);
+        assert_eq!(position("shutter_speed_dial", "1").keys, ["S-1/1"]);
+        assert_eq!(position("focus_mode_selector", "S").keys, ["MF_AF_A"]);
+    }
 }
