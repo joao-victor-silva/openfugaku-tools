@@ -276,6 +276,16 @@ The body declares the eight connections
 until its two ADC channels are identified; the kind_5 rows stay
 unlinked, as on the X-T20.
 
+The poll gate (family 5556 at 0xb475fc) does not read the raw
+contacts: its first half classifies a row by the mode word (bit 4:
+threshold-array window against the ADC registers 0x37f2/0x37f0; bit 6:
+the same against 0x37de/0x37dc; bits 7 and 10: single-register
+windows), and its second half walks the scanner rows themselves
+(28-byte entries at the table base 0xe29a98) comparing a row's key
+against the stable bytes of the rows sharing its mode class. The raw
+GPIO reads — and the kind_4 pair's contacts — live in the routine that
+calls the poll four times per read, starting just below 0xb47918.
+
 ## 6. Next steps
 
 1. The bindings and links resolve (§5.3, §5.4), verified by
@@ -291,4 +301,10 @@ unlinked, as on the X-T20.
 3. With runtime evidence once available: pin the CMD/CMD2 dial
    assignment (§5.3), locate the metering button's transport command,
    and identify the kind_4 pair's ADC channels so its two rows can
-   carry electrical links
+   carry electrical links — the raw reader below 0xb47918 (§5.4) is the
+   next decode
+4. The `application-startup.generated.json` record (the X-T20/X-T2
+   shape: decoded boot images, initial registers, the loader handoff)
+   is generator territory — its first-start locator needs a fresh boot
+   receipt, so it follows the same unblock as the runtime
+   demonstration
