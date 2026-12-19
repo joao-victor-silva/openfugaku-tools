@@ -336,6 +336,40 @@ facts for this body are therefore: current-mode byte at
 `0x109ce20 + 0xb519` (absolute 0x10a8339), allowed modes {4, 6}, and
 the family predicate at 0xabbc3c.
 
+### 5.6 The factory-config storage (`usb_normal_ids`)
+
+The registry's `storage_read_fixed_slice` locator verifies the
+factory-config slice reader. Family 7679 is that reader, one member
+per firmware, instruction-identical across the corpus:
+X-Pro2 0xb95938, X-T20 0xcd8814, X-T2 0xce45c8 (116 instructions each).
+The only per-body deltas are the absolute branch targets, the lock
+variable (`str r6, [r3]` site: X-Pro2 0xe32298, X-T20 0xf833a8,
+X-T2 0xfae2cc), and the fixed factory-config image base: the reader
+bounds `offset + size` to 0x60000, chunks at 0x10000, and copies from
+base + offset through the copy helper (X-Pro2 0xba400c) under the
+lock pair 0xba092c/0xba0978 with the page-map helper 0xb94fec. The
+X-Pro2's image base is 0xff3980 (X-T20 0x112a880, X-T2 0x11702c0) —
+none of the three lie inside a decoded recovery region; the image is
+runtime-loaded.
+
+The verified access contract the locator wants is one level up. The
+green X-T20/X-T2 records carry
+`firmware.json.generated_facts.cfgdata_location` — a pointer variable
+(X-T20 0xffb164, X-T2 0x1025344) holding the image base — and their
+config getters load that pointer: family 7630 (getter) and 7639
+(setter) load the word at the pointer, call the offset calculator
+(X-T20 0xcd7404), and read or write the config byte at
+pointer + offset. The X-Pro2 members of both families verify
+byte-identically (0xb94708 getter, 0xb949c8 setter, offset calculator
+0xb94684) and name this body's pointer: **0xea7eb8**. The X-Pro2's
+firmware record carries no `generated_facts` yet, which is exactly
+the gap: the fact is `{address: 0xea7eb8, kind: pointer}`, and the
+family-7679 candidate alone "lacks one bounded flash base" because it
+reads from the fixed immediate 0xff3980 without loading the pointer.
+The defaults writer above the getters (X-T20 0xcd776c, family 54069,
+which walks the defaults table at 0xf5556c under the same pointer)
+has no corpus pair on the X-Pro2 and is the next anchor to hunt.
+
 ## 6. Next steps
 
 1. The bindings and links resolve (§5.3, §5.4), verified by
@@ -356,11 +390,14 @@ the family predicate at 0xabbc3c.
    decoded (§5.5) — the X-Pro2 keeps the mode and forbidden bytes in
    the global state struct and lacks the pc-relative load the locator
    expects, so that variant needs recording before `ui_mode`,
-   `ui_modes`, and `remote_menu` verify. Next rungs:
-   `menu_cursor_set_node` (no candidates — needs fresh anchoring),
-   `usb_service_debug_dispatch` (no candidates), the factory reader
-   0xb95938 (`storage_read_fixed_slice`), and the 63-candidate
-   `usb_service_configuration_write` weeding
+   `ui_modes`, and `remote_menu` verify. The factory-config storage is
+   decoded (§5.6): the pointer is 0xea7eb8 (the `cfgdata_location`
+   fact, matching the X-T20/X-T2 records) and the fixed image base is
+   0xff3980 with the 0x60000 bound; the defaults writer needs its own
+   anchor. Remaining rungs: `menu_cursor_set_node` and
+   `usb_service_debug_dispatch` (no candidates — fresh anchoring), the
+   63-candidate `usb_service_configuration_write` weeding, and
+   `app80`/`service_entry`/`service_exit.jig_deinit_link`
 5. The `application-startup.generated.json` record (the X-T20/X-T2
    shape: decoded boot images, initial registers, the loader handoff)
    is generator territory — its first-start locator needs a fresh boot
