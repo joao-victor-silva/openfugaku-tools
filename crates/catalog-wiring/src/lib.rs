@@ -2075,7 +2075,9 @@ mod tests {
                 Some(&[increase.to_owned()][..]),
                 "{id}"
             );
-            assert!(dial.input.is_empty(), "{id}");
+            // Only the press button carries an electrical predicate; the
+            // encoder steps are transport-only inputs.
+            assert_eq!(dial.input.keys().collect::<Vec<_>>(), [&press.to_owned()], "{id}");
         }
         // The dials select their positions through the same transport.
         assert_eq!(control("exposure_compensation_dial").positions.len(), 8);
@@ -2092,5 +2094,48 @@ mod tests {
         assert_eq!(position("sensitivity_dial", "A").keys, ["ISO_A"]);
         assert_eq!(position("shutter_speed_dial", "1").keys, ["S-1/1"]);
         assert_eq!(position("focus_mode_selector", "S").keys, ["MF_AF_A"]);
+        // The statically grounded rows carry electrical predicates: the
+        // button ladder and the selector sit on ADC channel 3, the exposure
+        // dial on channel 7, and the direct contacts on their GPIO pins.
+        // The thunk-read rows (the stick, the focus selector, the shutter
+        // pair, the encoder dials) stay unlinked, as on the X-T20.
+        for (id, key) in [
+            ("menu_ok_button", "EXE_M"),
+            ("quick_menu_button", "K_Q"),
+            ("playback_button", "K_PLAY"),
+            ("delete_button", "DELETE"),
+            ("disp_back_button", "DISP_B"),
+            ("af_lock_button", "AF-LOCK"),
+        ] {
+            let wires = control(id).input.get(key).unwrap_or_else(|| panic!("{id} has no wire"));
+            assert!(
+                wires.iter().any(|wire| matches!(wire.kind, super::WireKind::Adc { channel: 3, .. })),
+                "{id}"
+            );
+        }
+        for (id, key) in [("selector", "UP"), ("exposure_compensation_dial", "E-D=C")] {
+            let wires = control(id).input.get(key).unwrap_or_else(|| panic!("{id} has no wire"));
+            let channel = if id == "selector" { 3 } else { 7 };
+            assert!(
+                wires.iter().any(|wire| matches!(wire.kind, super::WireKind::Adc { channel: found, .. } if found == channel)),
+                "{id}"
+            );
+        }
+        for (id, key, port, pin) in [
+            ("view_mode_button", "VIEW", 0, 15),
+            ("ae_lock_button", "AE-LOCK", 1, 7),
+            ("front_command_dial", "CMD_PUSH", 0, 13),
+            ("movie_record_button", "FUNCTION", 0, 14),
+            ("rear_command_dial", "CMD2_PUSH", 2, 2),
+            ("bright_frame_simulation_button", "FUNCTION2", 2, 4),
+        ] {
+            let wires = control(id).input.get(key).unwrap_or_else(|| panic!("{id} has no wire"));
+            assert!(
+                wires.iter().any(|wire| matches!(wire.kind, super::WireKind::Gpio { port: found_port, pin: found_pin, active_level: 0 } if found_port == port && found_pin == pin)),
+                "{id}"
+            );
+        }
+        assert!(control("focus_stick").input.is_empty());
+        assert!(control("focus_mode_selector").input.is_empty());
     }
 }

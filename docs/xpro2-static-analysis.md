@@ -251,17 +251,44 @@ steps no dial position selects, the door/card senses (events 11, 13,
 14, 46, 48, 49), the 'AE' (39) and 'ND' (8257) events, POWER (row-32),
 and the duplicate S1/S2 pairs (keys 4-7, kind_5).
 
+### 5.4 The control links — the electrical layer — wired
+
+The scanner row's mode word (w1) selects its read path in the poll loop
+(family-5556 at 0xb475fc): kind_1 rows are ADC-threshold bands (a
+per-row threshold in the u16 array at 0xe87968 indexed by the row's
+`source`, window-checked against the ADC data registers 0x37f2/0x37f0
+and 0x37de/0x37dc), kind_2 rows read GPIO directly (their `source` is
+the pin register's address, `(bank << 16) | pin`), kind_5 rows name
+6-instruction MMIO reader thunks (the focus selector's state byte
+0xe87ab4, the speed and ISO dial value registers 0xe29a8c and
+0xe29a94, the halfword threshold at 0xe8796e), and the kind_4 shutter
+pair is gated on the stable and raw bytes.
+
+`catalog/firmware/xpro2/5.11/control-links.json` links the statically
+expressible rows — 24 entries: 18 kind_1 ADC bands (the button ladder
+and the selector on channel 3, the exposure dial on channel 7, one
+configuration_u16 interval per row) and 6 kind_2 GPIO contacts (view
+mode 0-15, AE-L 1-7, the front dial press 0-13, movie record 0-14, the
+rear dial press 2-2, bright frame 2-4, active low — the POWER thunk's
+`eor r0, r0, #1` inverts its bit, matching the family convention).
+The body declares the eight connections
+(`catalog/bodies/xpro2/body.json`). The kind_4 pair stays unlinked
+until its two ADC channels are identified; the kind_5 rows stay
+unlinked, as on the X-T20.
+
 ## 6. Next steps
 
-1. The bindings resolve (§5.3), verified by
+1. The bindings and links resolve (§5.3, §5.4), verified by
    `xpro2_bindings_locate_against_the_5_11_control_ids`
    (crates/catalog-wiring/src/lib.rs). Remaining for the timed
    `--actions` loop on the booted camera: the runtime demonstration,
    blocked until the unrelated `emulator-exr2-serial` borrow error
    (another agent's in-flight work) clears — `emulator-boot`'s test
    build depends on it
-2. Propagate the remaining control records (`control-links`,
+2. Propagate the remaining control records (`control-links` is done;
    `application-startup` — the latter already exists as the hand-built
    loader-start plan, and should be regenerated from these same decodes)
 3. With runtime evidence once available: pin the CMD/CMD2 dial
-   assignment (§5.3) and locate the metering button's transport command
+   assignment (§5.3), locate the metering button's transport command,
+   and identify the kind_4 pair's ADC channels so its two rows can
+   carry electrical links
