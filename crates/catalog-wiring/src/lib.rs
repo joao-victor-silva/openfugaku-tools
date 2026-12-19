@@ -2024,6 +2024,18 @@ mod tests {
             control("shutter_button").action("full_press"),
             Some(&["S1".to_owned(), "S2".to_owned()][..])
         );
+        // The kind_4 pair carries its GPIO contacts, preferred over the
+        // transport inputs: the stages resolve to bank 0 pins 0 and 1.
+        for (key, port, pin) in [("S1", 0, 0), ("S2", 0, 1)] {
+            let wires = control("shutter_button")
+                .input
+                .get(key)
+                .unwrap_or_else(|| panic!("shutter_button has no wire for {key}"));
+            assert!(
+                wires.iter().any(|wire| matches!(wire.kind, super::WireKind::Gpio { port: found_port, pin: found_pin, active_level: 0 } if found_port == port && found_pin == pin)),
+                "{key}"
+            );
+        }
         // The focus stick: four tilt directions plus the center press.
         let stick = control("focus_stick");
         for (direction, key) in [

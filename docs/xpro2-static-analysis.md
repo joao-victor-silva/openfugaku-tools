@@ -271,10 +271,9 @@ configuration_u16 interval per row) and 6 kind_2 GPIO contacts (view
 mode 0-15, AE-L 1-7, the front dial press 0-13, movie record 0-14, the
 rear dial press 2-2, bright frame 2-4, active low — the POWER thunk's
 `eor r0, r0, #1` inverts its bit, matching the family convention).
-The body declares the eight connections
-(`catalog/bodies/xpro2/body.json`). The kind_4 pair stays unlinked
-until its two ADC channels are identified; the kind_5 rows stay
-unlinked, as on the X-T20.
+The body declares the ten connections
+(`catalog/bodies/xpro2/body.json`). The kind_5 rows stay unlinked, as
+on the X-T20.
 
 The poll gate (family 5556 at 0xb475fc) does not read the raw
 contacts: its first half classifies a row by the mode word (bit 4:
@@ -283,8 +282,23 @@ the same against 0x37de/0x37dc; bits 7 and 10: single-register
 windows), and its second half walks the scanner rows themselves
 (28-byte entries at the table base 0xe29a98) comparing a row's key
 against the stable bytes of the rows sharing its mode class. The raw
-GPIO reads — and the kind_4 pair's contacts — live in the routine that
-calls the poll four times per read, starting just below 0xb47918.
+reads happen in the reader (family 5557 at 0xb47918), which dispatches
+on the kind byte: kind_2 and kind_3/4 rows call the GPIO helper
+0xb0c294 — `(bank[source >> 16] >> (source & 0xFFFF)) & 1` — and
+compare it against an expected level from the row bounds (kind_2: the
+upper bound at +0x12; the pair: the lower bound at +0x10, with lower =
+1 the resting level, so a press pulls the pin low), kind_1 rows read
+the two ADC window registers named by their bounds (0x381C/0x381E and
+kin) and compare them against the calibrated threshold at
+0xe87968[source << 1], and kind_5 rows call their thunk.
+
+The kind_4 pair (rows 4 and 5, keys 2 and 3) therefore reads GPIO bank
+0 pins 0 and 1 — the same contacts as the X-T20's shutter — and the
+links claim both rows for the shutter button with those contacts,
+active low. The transport inputs keep the stage bindings, and the
+wiring prefers the pair's electrical, so `--actions` drives the real
+contacts. 26 of the 109 inputs are linked; only the kind_5 rows remain
+unlinked, as on the X-T20.
 
 ## 6. Next steps
 
@@ -300,9 +314,8 @@ calls the poll four times per read, starting just below 0xb47918.
    loader-start plan, and should be regenerated from these same decodes)
 3. With runtime evidence once available: pin the CMD/CMD2 dial
    assignment (§5.3), locate the metering button's transport command,
-   and identify the kind_4 pair's ADC channels so its two rows can
-   carry electrical links — the raw reader below 0xb47918 (§5.4) is the
-   next decode
+   and confirm the pair's contacts and the kind_1 threshold table
+   against the booted camera's power-on words
 4. The `application-startup.generated.json` record (the X-T20/X-T2
    shape: decoded boot images, initial registers, the loader handoff)
    is generator territory — its first-start locator needs a fresh boot

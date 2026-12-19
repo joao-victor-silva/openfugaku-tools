@@ -345,6 +345,38 @@
         }
       },
       "basis": "A kind_2 scanner row with source (bank << 16) | pin reads GPIO bank 2 pin 2 directly, as on the X-T2; the press inputs read high at rest, so they are active low, matching the family convention (pending the X-Pro2's own power-on measurement)."
+    },
+    {
+      "id": "row-4",
+      "target": {
+        "kind": "control",
+        "control_id": "shutter_button"
+      },
+      "electrical": {
+        "kind": "gpio",
+        "connection_id": "controls-gpio-0-0",
+        "expected_level": false,
+        "scanner": {
+          "kind": "direct"
+        }
+      },
+      "basis": "A kind_4 scanner row reads GPIO bank 0 pin 0 directly (source 0 in the (bank << 16) | pin encoding) and asserts it against the row's resting level 1: the raw byte is set while the pin reads low, so the contact is active low, and the S1 and S2 stages own the half- and full-press rows, as on the X-T20."
+    },
+    {
+      "id": "row-5",
+      "target": {
+        "kind": "control",
+        "control_id": "shutter_button"
+      },
+      "electrical": {
+        "kind": "gpio",
+        "connection_id": "controls-gpio-0-1",
+        "expected_level": false,
+        "scanner": {
+          "kind": "direct"
+        }
+      },
+      "basis": "A kind_4 scanner row reads GPIO bank 0 pin 1 directly (source 1 in the (bank << 16) | pin encoding) and asserts it against the row's resting level 1: the raw byte is set while the pin reads low, so the contact is active low, and the S1 and S2 stages own the half- and full-press rows, as on the X-T20."
     }
   ]
 }
