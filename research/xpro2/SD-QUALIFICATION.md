@@ -56,16 +56,29 @@ Every row runs with the **original NOR in place and untouched**; the mod
 image lives on the card only. The matrix passes when each row ends in the
 original boot (or a documented refusal) and no row requires NOR recovery.
 
-| #  | Condition                                       | Purpose                        | Predicted (laboratory)                              | Measured |
+Rows 2–7 were run through the reference-ROM emulator (the
+[REPRODUCING.md](REPRODUCING.md) §4 example, SD strap, 60M-tick budget) with
+variant graphs: the `sd` node's `files` map edited for rows 2–4, the
+`sd-ffboot` asset size edited for rows 5a/5b, and container copies with
+content bytes XORed for rows 6/7 (sixteen bytes at `0x10000` into the
+ffboot range, eight bytes at `+0x200` into ffsys; the variant graphs
+corrupted container's own hash, so the session verifies what it is fed; the
+asset ranges are disjoint from the ROM/NOR-XIP decode mappings). The
+transferred-image observer hash equals the modified card content in every
+row, so the measurements below are verbatim-transfer evidence, not
+inference. They describe the **X-T2 reference ROM in the model**, not the
+X-Pro2's own mask ROM: a physical body may check more or less.
+
+| #  | Condition                                       | Purpose                        | Predicted (reference-ROM emulator)                 | Measured |
 | -- | ----------------------------------------------- | ------------------------------ | -------------------------------------------------- | -------- |
 | 1  | No card, selector at NOR                         | Baseline original boot          | Boots: NOR path A booted without FFSYS/FFBOOT       | open     |
-| 2  | Card present, formatted, no boot files, selector at SD | Card-present-but-empty       | Powers off before handoff (laboratory record)       | open     |
-| 3  | `/FFSYS.BIN` only, no `/FFBOOT.BIN`              | Split dependency               | Unknown until measured                              | open     |
-| 4  | `/FFBOOT.BIN` only, no `/FFSYS.BIN`              | Split dependency               | Unknown until measured                              | open     |
-| 5  | Truncated `/FFBOOT.BIN` (512 B, then 1 MiB)      | Partial read; probes step-6 integrity | Unknown until measured                        | open     |
-| 6  | Corrupt `/FFBOOT.BIN` (flipped bytes at start, middle, end) | Does the body detect it (step 6) | Unknown until measured                  | open     |
-| 7  | Corrupt `/FFSYS.BIN` (flipped bytes)             | Same for the system file        | Unknown until measured                              | open     |
-| 8  | Full mod card in slot 1                          | The intended configuration       | Boots the mod (emulator path B: transferred hash equal, frame equal) | open |
+| 2  | Card present, formatted, no boot files, selector at SD | Card-present-but-empty       | Powers off before handoff: power hold FFF10004 bit 0 released | open |
+| 3  | `/FFSYS.BIN` only, no `/FFBOOT.BIN`              | Split dependency               | Powers off before handoff (same refusal as row 2)    | open     |
+| 4  | `/FFBOOT.BIN` only, no `/FFSYS.BIN`              | Split dependency               | Powers off before handoff (same refusal as row 2)    | open     |
+| 5  | Truncated `/FFBOOT.BIN` (512 B, then 1 MiB)      | Partial read; probes step-6 integrity | No refusal: the observer hash equals the truncated card bytes zero-padded (0090c92d… / 0f24d9b5…); core 0 executes the truncated image to the budget | open |
+| 6  | Corrupt `/FFBOOT.BIN` (flipped bytes at start, middle, end) | Does the body detect it (step 6) | No check at the transfer-to-handoff stage: the observer hash equals the corrupted file's own hash (10e9845a…) and execution continues | open |
+| 7  | Corrupt `/FFSYS.BIN` (flipped bytes)             | Same for the system file        | No effect on the ffboot handoff: the transferred image hash stays the stock 09ef2a0f… | open     |
+| 8  | Full mod card in slot 1                          | The intended configuration       | Boots the mod (emulator path B: transferred hash equal, frame equal) | open     |
 | 9  | Full mod card in slot 2                          | Second-slot behavior            | Unknown (selector behavior is step 4)               | open     |
 | 10 | Stock card in one slot, mod card in the other    | Mixed slots                      | Unknown until measured                              | open     |
 | 11 | A mod image that faults at handoff               | Recovery from a bad mod          | Unknown until measured; do not assume NOR fallback | open     |
