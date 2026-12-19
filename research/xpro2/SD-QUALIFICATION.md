@@ -132,9 +132,16 @@ here. The identify tool is `crates/usb/examples/ff80_identify.rs`.
    Reads beyond the ROM window keep the same discipline: mapped
    windows only, one probe, then chunked reads.
 
-   The cold-cycle repeat of step 3 is the remaining open measurement
-   on this rung; step 2's two in-session reads are done. No further
-   service-route traffic goes to this body without fresh authorization.
+   Step 3 (the cold-cycle repeat) was **measured the same day**: after a
+   full power cycle the fresh boot's flag byte read 00 (the RAM-only
+   revert holds on this body), the enable ran again, and the cold-boot
+   reads match the pre-cycle acquisition byte-for-byte —
+   `63244525…92fd59f` across three acquisitions (pre-cycle, warm
+   repeat, cold cycle), each internally consistent. The ROM rung is
+   closed: the boot-ROM content in the readable 32 KiB window is
+   measured, stable across boots, and byte-equal to the X-T2 reference
+   prefix. No further service-route traffic goes to this body without
+   fresh authorization.
 
 1. Rows 1–2 first: they have laboratory predictions, so they test whether
    the body matches the emulator's selector model before anything else.

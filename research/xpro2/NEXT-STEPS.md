@@ -3,7 +3,7 @@
 ## Physical X-Pro2 qualification remains open
 
 The physical body (an X-Pro2 in the service route) was connected on
-2026-12-19: steps 1 and 2 below are measured on it. Do not mistake the
+2026-12-19: steps 1 through 3 below are measured on it. Do not mistake the
 reference X-T2 ROM, a modified SD image or the original DAT for a proven
 X-Pro2 recovery path — the byte-equality of step 2 grounds the emulator's
 stand-in ROM, not any flashing route.
@@ -19,7 +19,9 @@ stand-in ROM, not any flashing route.
    recorded in `catalog/firmware/xpro2/5.11/firmware.json`.
 3. Compare both reads and repeat after a separate cold cycle. An identical
    prefix does not by itself establish the complete X-Pro2 ROM size.
-   **The in-session comparison passed; the cold-cycle repeat is open.**
+   **Measured 2026-12-20**: after a full power cycle the fresh boot's reads
+   match the pre-cycle acquisition byte-for-byte (and the flag byte read 00
+   on the cold boot, confirming the RAM-only revert on this body).
 4. Establish physical NOR/SD selection and button release behavior. The model's
    laboratory contact is not a discovered button map.
 5. Verify original boot with absent SD, missing/truncated/corrupt boot files,
