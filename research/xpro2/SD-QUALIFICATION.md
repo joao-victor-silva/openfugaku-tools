@@ -99,36 +99,42 @@ internal version 2.45 (the same internal version as the decoded
 FWUP0008.DAT), framework 1.00. The serial is deliberately not recorded
 here. The identify tool is `crates/usb/examples/ff80_identify.rs`.
 
-0. Step 2 (bounded ROM read) was attempted on the same day under the
-   recorded authorization, and is **recorded with a corrected outcome**.
-   The enable worked and was verified: cfgdata geometry 4,325,376 bytes
-   with a 256-byte page, the 0xf7 USB-debug byte read 00, a one-byte
-   write of 01 through the RAM view of 0x1a0002 function 3 was
-   accepted, and a re-read returned 01. The first 0x200001
-   function-2 probe (16 bytes at address 0) then stalled the service
-   task: control transfers stopped completing until the body was
-   power-cycled. The session-open (C0) then went unanswered for over
-   an hour — across two power cycles, a battery-out cold boot and a
-   SETUP→RESET settings reset — while the reclaim request (0x1d)
-   stayed acknowledged. The route later recovered on its own; the
-   flag byte read 00 again at that point, and the body never stopped
-   booting or photographing normally.
+0. Step 2 (bounded ROM read) was **executed on this body on 2026-12-20**,
+   under a fresh authorization after a first attempt aborted. The
+   recorded sequence: cfgdata geometry 4,325,376 bytes, 256-byte page;
+   the 0xf7 USB-debug byte read 00, a one-byte write of 01 through the
+   RAM view of 0x1a0002 function 3 was accepted, re-read returned 01; a
+   16-byte probe at 0xfff00000 returned data; two consecutive chunked
+   reads (256 bytes each) of the 32 KiB window 0xfff00000..0xfff08000
+   returned byte-identical images,
+   SHA-256 `632445259ac679bf36281ea3f707b127759e0802bd507ba2b8d5b926492fd59f`;
+   clean session close. The ROM bytes stay in scratch (per-body identity
+   data); the fact is recorded in
+   `catalog/firmware/xpro2/5.11/firmware.json`.
 
-   Two corrections to the first draft of this record: the fffw
-   documentation's claim that cfgdata RAM-view writes revert at
-   power-off is *consistent* with the final measurement, not refuted —
-   the earlier wording inferred flag persistence from the stall, but
-   the flag was unreadable during the stall and the inference was
-   wrong. And the load-bearing lesson is not persistence: it is that a
-   function-2 read through a bad window faults the service task, that
-   the wedge outlives power cycles and battery pulls with no
-   attributable recovery action, and that the 0x200001 gate refuses
-   (DeviceStatus 1/0xFFFF) rather than ignores while the flag is
-   clear.
+   The measured hash equals the X-T2 reference ROM's 32 KiB prefix
+   (issue #355) byte-for-byte: the reference ROM this campaign's
+   emulator boots **is** this body's boot ROM in the readable window.
+   The 64 KiB family hash formerly in the record (781bd91b…) is
+   retired; per issue #355 it over-reads into peripheral/SRAM and was
+   never a boot-ROM content hash. The ROM extent past 0xfff08000
+   stays unqualified (the window read stops there).
 
-   No further service-route traffic goes to this body without fresh
-   authorization. The two reads and the cold-cycle repeat of the
-   step-2 authorization were never executed; there is no ROM data.
+   Incident record from the aborted first attempt, kept for the lesson:
+   a 16-byte 0x200001 function-2 probe **at address 0** faults the
+   service task. The stall outlived two power cycles, a battery-out
+   cold boot and a SETUP→RESET settings reset (over an hour, mechanism
+   unexplained), self-recovered, and the flag byte read 00 again
+   afterward — so the fffw documentation's RAM-only revert claim holds
+   for this body, and the earlier inference of flag persistence from
+   the stall was wrong. The 0x0 address is a bad window; the function-2
+   gate refuses with DeviceStatus 1/0xFFFF while the flag is clear.
+   Reads beyond the ROM window keep the same discipline: mapped
+   windows only, one probe, then chunked reads.
+
+   The cold-cycle repeat of step 3 is the remaining open measurement
+   on this rung; step 2's two in-session reads are done. No further
+   service-route traffic goes to this body without fresh authorization.
 
 1. Rows 1–2 first: they have laboratory predictions, so they test whether
    the body matches the emulator's selector model before anything else.
