@@ -182,9 +182,9 @@ ui_setting_names, versions. Unavailable, with the registry's reasons:
 
 | Table / locator | Reason given |
 | --- | --- |
-| `controls` (control-ids) | no corpus function index for the firmware |
+| `controls` (control-ids) | resolved on this branch: `catalog/firmware/xpro2/5.11/control-ids.generated.json` + bindings + `control-links.json` all resolve (CI regen flips the registry) |
 | `first-start` | no first-start record |
-| `state` | `xpp: no established safely readable boot ROM extent` |
+| `state` | resolved: the corpus locator (`a4635827f`) establishes the XPP extent — 32 KiB at 0xFFF00000, constant; sequential reads stop at 0xFFF08000 — and `catalog/firmware/xpro2/5.11/state.generated.json` carries the region (CI regen flips the registry) |
 | `service` | no service-workflow locator for X-Processor Pro (family-wide) |
 | `card-files` | no stock card-call mechanism for this processor (family-wide) |
 | `facts` locators | ui_mode/ui_modes/remote_menu (`ui_hdmi_allowed_in_current_mode`, candidate `0xabbc3c`); menu_cursor (`menu_cursor_set_node`); ff80_limits (`usb_service_debug_dispatch`); usb_normal_ids (factory reader `0xb95938` lacks a bounded flash base); app80 (mailbox offset check); service_entry; debug_enable (63 candidates, none verified); service_exit.jig_deinit_link; framebuffer (needs runtime scanout) |
