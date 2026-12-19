@@ -395,7 +395,12 @@ has no corpus pair on the X-Pro2 and is the next anchor to hunt.
    fact, matching the X-T20/X-T2 records) and the fixed image base is
    0xff3980 with the 0x60000 bound; the defaults writer needs its own
    anchor. Remaining rungs: `menu_cursor_set_node` and
-   `usb_service_debug_dispatch` (no candidates — fresh anchoring), the
+   `usb_service_debug_dispatch` (both zero-candidate — the X-T20's
+   dispatch-bearing family 75223 @ 0xb8dee0 is a 24,005-instruction
+   table-driven megafunction with no X-Pro2 family member, so its
+   counterpart must be hunted structurally rather than by family;
+   the service session wire protocol in `crates/usb/src/ff80/` names
+   the framing the firmware side would dispatch on), the
    63-candidate `usb_service_configuration_write` weeding, and
    `app80`/`service_entry`/`service_exit.jig_deinit_link`
 5. The `application-startup.generated.json` record (the X-T20/X-T2
