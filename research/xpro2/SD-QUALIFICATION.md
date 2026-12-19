@@ -100,35 +100,35 @@ FWUP0008.DAT), framework 1.00. The serial is deliberately not recorded
 here. The identify tool is `crates/usb/examples/ff80_identify.rs`.
 
 0. Step 2 (bounded ROM read) was attempted on the same day under the
-   recorded authorization, and is **blocked with a persistent side
-   effect**. The enable worked and was verified: cfgdata geometry
-   4,325,376 bytes with a 256-byte page, the 0xf7 USB-debug byte read 00,
-   a one-byte write of 01 through the RAM view of 0x1a0002 function 3
-   was accepted, and a re-read returned 01. The first 0x200001
+   recorded authorization, and is **recorded with a corrected outcome**.
+   The enable worked and was verified: cfgdata geometry 4,325,376 bytes
+   with a 256-byte page, the 0xf7 USB-debug byte read 00, a one-byte
+   write of 01 through the RAM view of 0x1a0002 function 3 was
+   accepted, and a re-read returned 01. The first 0x200001
    function-2 probe (16 bytes at address 0) then stalled the service
    task: control transfers stopped completing until the body was
-   power-cycled. Since that cycle the session-open (C0) has never been
-   answered again — across a battery-out cold boot and a SETUP→RESET
-   settings reset — while the reclaim request (0x1d) is still
-   acknowledged. The body boots and photographs normally; the service
-   task no longer opens sessions.
+   power-cycled. The session-open (C0) then went unanswered for over
+   an hour — across two power cycles, a battery-out cold boot and a
+   SETUP→RESET settings reset — while the reclaim request (0x1d)
+   stayed acknowledged. The route later recovered on its own; the
+   flag byte read 00 again at that point, and the body never stopped
+   booting or photographing normally.
 
-   The assumption that made the enable look reversible — the fffw
-   documentation's claim that cfgdata writes go to RAM only and revert
-   at power-off — does not hold on this body: the write outlived a
-   battery-out cold boot. Either 0xf7 persisted to NVRAM on this
-   generation, or 0xf7 is not the debug byte here at all (fffw marks the
-   entry as guessed for other bodies) and the write changed a real
-   persistent setting. The settings reset did not clear the stall, so
-   the affected byte lies outside the user-settings region either way.
+   Two corrections to the first draft of this record: the fffw
+   documentation's claim that cfgdata RAM-view writes revert at
+   power-off is *consistent* with the final measurement, not refuted —
+   the earlier wording inferred flag persistence from the stall, but
+   the flag was unreadable during the stall and the inference was
+   wrong. And the load-bearing lesson is not persistence: it is that a
+   function-2 read through a bad window faults the service task, that
+   the wedge outlives power cycles and battery pulls with no
+   attributable recovery action, and that the 0x200001 gate refuses
+   (DeviceStatus 1/0xFFFF) rather than ignores while the flag is
+   clear.
 
    No further service-route traffic goes to this body without fresh
-   authorization. The ROM acquisition is blocked until the service task
-   recovers; the remaining clearing paths, in order: a different USB
-   cable and host (eliminates the last host-side variable), Fujifilm's
-   own service tooling, or a service-center visit. The two reads and the
-   cold-cycle repeat of the step-2 authorization were never executed;
-   there is no ROM data.
+   authorization. The two reads and the cold-cycle repeat of the
+   step-2 authorization were never executed; there is no ROM data.
 
 1. Rows 1–2 first: they have laboratory predictions, so they test whether
    the body matches the emulator's selector model before anything else.
