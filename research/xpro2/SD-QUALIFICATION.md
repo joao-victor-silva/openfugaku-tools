@@ -92,6 +92,13 @@ every row; step 4 owns measuring what they do.
 
 ## 4. Run order and stop conditions
 
+Step 1 of [NEXT-STEPS.md](NEXT-STEPS.md) (identification) was executed on the
+physical body on 2026-12-19 over the service route, read-only: the ff80
+session reports vendor FUJIFILM, product X-Pro2, device type CAMERA,
+internal version 2.45 (the same internal version as the decoded
+FWUP0008.DAT), framework 1.00. The serial is deliberately not recorded
+here. The identify tool is `crates/usb/examples/ff80_identify.rs`.
+
 1. Rows 1–2 first: they have laboratory predictions, so they test whether
    the body matches the emulator's selector model before anything else.
 2. Rows 3–4 before any corrupt-data row, so a refusal can be attributed.
