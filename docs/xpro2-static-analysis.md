@@ -508,6 +508,33 @@ transport needs a per-firmware trigger fact and possibly a different
 trigger design; the f5 handler's own grammar (wired, `{1,3}` on every
 line tried) remains the uncracked lead.
 
+**The debug-tag subsystem** (the `beep` emit hunt, 2026-12-20): the
+tags are trace/log points in a trace subsystem of their own. The
+registry base `0xf5d214` indexes entries at
+`base + (id-1 + 0x12A80)*8` — tag `0x1f`'s entry = `0xff2704`, live
+`{+0: 0x1000, +4: 0xf7873c, +8: 0xc00}` where `+8` carries the
+template's **flags** (not the handler; my earlier field map was
+shifted). `+4` = the tag's context object, a log-entry buffer in the
+`0xf78xxx` region filled with the `0xefefefef` erased-slot sentinel —
+tag `0x1f`'s buffer is erased/empty in service mode (no beep events).
+The register `0xb9fd74(template)` = an attach protocol: checks the
+entry unused, stores `[template+0xc]` (flags) into `entry+8`, then a
+continuation (`0xb9fe48+`) walks a second per-id table at
+`0xe048fc + (id-1)*4` (live: zero slots) and the `0x4aff0` object
+protocol carries the template's `+0x10` (the handler — `install`) and
+`+0x14`/`+0x18` fields. The claim path `0xba15f8(id)` = look up
+`entry+4`, verify the context's first four words are the erased
+sentinel, and return it; `0xba14b4` = the subsystem init (tag queue at
+`[0xf5d214+0x95400]`, zero-fill `0xf2fe40..+0x3e8`), with one caller
+`0xba90a8`; the round-robin walker `0xba9268` steps ids via the
+counter at `0xe32324` (1..0x8a) with no static callers. **The emit
+site is still unpinned**: it is a log write for the `beep` tag from
+the beep sound path, riding the `0x4aff0` per-tag object protocol —
+decoding that protocol (whose objects carry the handler
+`install 0xb919a8` and the `&stock_handler` descriptor) is the
+remaining lead, and the live per-id slots at `0xe048fc` being zero
+says no tag is currently claimed in service mode.
+
 ## 7. Next steps
 
 1. The bindings and links resolve (§5.3, §5.4), verified by
