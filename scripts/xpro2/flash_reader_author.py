@@ -15,7 +15,7 @@ the request into the result, calls the stock reader
 stores the returned status into result.status, writes result.magic = 1 and
 returns 0 to the dispatcher. Callee-saved registers are preserved.
 
-Usage: uv run --with keystone-engine --with capstone python <this> --base 0x4C000000 --stock-reader 11597724
+Usage: uv run --with keystone-engine --with capstone python <this> --base 0x0E40000 --stock-reader 11597724
 """
 
 from __future__ import annotations
@@ -94,7 +94,7 @@ def build(base: int, reader: int = STOCK_READER) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--base", type=lambda s: int(s, 0), default=0x4C000000)
+    parser.add_argument("--base", type=lambda s: int(s, 0), default=0x0E40000)
     parser.add_argument("--stock-reader", type=lambda s: int(s, 0), default=STOCK_READER)
     args = parser.parse_args()
     built = build(args.base, args.stock_reader)

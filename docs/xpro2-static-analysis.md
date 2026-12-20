@@ -413,8 +413,9 @@ it. The facts, decoded from the corpus and verified against the live body
   `0xb0f3d8`), then writes its 24-byte result
   `{magic=1, status, calls+1, source, size, destination}` and returns 0.
 - **bulk window**: the staged `direct-query` E1 transfer buffer is
-  `0x4d41000`, 512 KiB (catalog `bulk.generated.json`: query base
-  `0x4d40fe0`, data offset 32, capacities `[524320]`) — the per-chunk
+  `0x04d41020`, 512 KiB (catalog `bulk.generated.json`: query base
+  `0x04d41000`, data offset 32, capacities `[524320]`, window size
+  `524288`) — the per-chunk
   destination and `buffer_capacity`.
 - **trigger, open**: the Rust transport fires `CommandCode 0x200001`
   with body `{f_code, 0, 0, 0, len} + text` per chunk. On this body the
@@ -465,11 +466,22 @@ reproduces byte-identically (168 bytes, sha256
 and 22 contract checks pass — geometry (entry `+104`, request `+0x80`
 (16 B), result `+0x90` (24 B), in-image, non-overlapping, zeroed start),
 the full ABI above, and the baked stock reader `11597724` (`0xb0f79c`)
-equal to the flash record's `flash_read_wait`. Two facts stay open
-before a stage recipe can run: the arena `0x4c000000..+0x10000` must
-read all-zero on the live body (`Reservation::upload` refuses an
-occupied reservation — probe the window first, given the stall
-history), and the transport trigger hardcodes `f_code 5` +
+equal to the flash record's `flash_read_wait`. The arena is pinned
+live (2026-12-20): the captured dram window is flat
+`0..0x40000000` (`state.generated.json`), the script's original
+default `0x4C000000` sat outside it, and the obvious candidates read
+live data (the bulk-window neighborhood `0x04c00000`/`0x04d41020`/
+`0x04dc0000`, the pool `0x10000000`, the dram top `0x3fff0000`).
+Scanning the resident-BSS gap at 64 KiB granularity found 40
+zero-looking blocks (a 20-block run at `0x1120000..0x1260000`) and
+a full sweep pinned the arena at **`0x0E40000..+0x10000`** —
+all-zero, the first block past the live dispatch structures (the
+block below holds the `0xe31b80+` pointer table). The helper rebuilt
+at that base passes 23 contract checks: entry `0xe40000+104`, request
+`0xe40080+16`, result `0xe40090+24`, image 168 bytes, sha256
+`b3fc099b7facbeecdbeffe2b5e52f1c7b4bf54cd02c269c5b8739c8c79a9399c`.
+One fact stays open before a stage recipe can run: the transport
+trigger hardcodes `f_code 5` +
 `"CMD PROBE\r\n"` with a Success-and-echo-5 require
 (`xpp.rs execute_command`) — measured on this body f5 rejects with
 `{1,3}` while f6 accepts, so the repo transport needs a per-firmware
