@@ -551,6 +551,27 @@ per-chunk trigger verdict on this body is final at the decode level;
 the residual question is only which beep-driver call site would name
 it, which does not change the transport decision.
 
+**The console ring** (the dispatch hunt, 2026-12-20): the f-code command
+codes (`0x150000`/`0x1a0002`/`0x200001`/`0x580000`) appear in the image
+ONLY as data-table contents — the served descriptor rows (info-tag rows
+from `0x17f8980` with `{…0x2d, 0x150000, …}` and capability rows from
+`0x17f6010` with `{idx, 0x01040030, 0x580000, 0x01c40002, 0x1e, …}`),
+RAM-backed section-6 rodata — and as no code immediate or literal-pool
+word at all, so the dispatch layer materializes no scannable constant.
+The console path decodes as a **key-event ring**: a global object at
+`0x1b7d908` with an index at `+8`, 224-byte entries walked by the pump
+`0x156772c` (`entry = base − 224×idx`, three field pointers `+0x28`,
+`+0x3c`, `+0x50` handed to the parser `0x1567678`, index incremented,
+post `0x1567334`), the pump itself registered data-driven (no static
+callers), inside a ~20-function console family
+(`0x1566f68..0x15685xx`, including `'/'`-separated path parsing at
+`0x1567c68` — reading `[0x3d6be0]` — and a template copier at
+`0x1567e8c` — `[0x3d6be4]`, `0xba41f0`). Remaining climb to the
+transport verdict: the ring writer (the f6 console-submit handler) →
+its caller is the service f_code dispatch; then whether that dispatch is
+a writable RAM table (a per-USB-op trigger by construction) or a
+compiled chain.
+
 ## 7. Next steps
 
 1. The bindings and links resolve (§5.3, §5.4), verified by
