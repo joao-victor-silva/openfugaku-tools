@@ -481,12 +481,32 @@ at that base passes 23 contract checks: entry `0xe40000+104`, request
 `0xe40080+16`, result `0xe40090+24`, image 168 bytes, sha256
 `b3fc099b7facbeecdbeffe2b5e52f1c7b4bf54cd02c269c5b8739c8c79a9399c`.
 One fact stays open before a stage recipe can run: the transport
-trigger hardcodes `f_code 5` +
-`"CMD PROBE\r\n"` with a Success-and-echo-5 require
-(`xpp.rs execute_command`) — measured on this body f5 rejects with
-`{1,3}` while f6 accepts, so the repo transport needs a per-firmware
-trigger fact and the f6 console path needs its dispatcher-reach test
-before staging.
+trigger. `xpp.rs execute_command` hardcodes `f_code 5` +
+`"CMD PROBE\r\n"` with a Success-and-echo-5 require — but on this body
+f5 rejects every line with `{1,3}` while f6 accepts any line. The
+static decode (2026-12-20) found the slot's whole firing chain: the
+boot init `0xbbce64` → `0xb91f2c` → `0xb91ce0` registers `install`
+(`0xb919a8`) as the handler for debug-tag **`0x1f` named `"beep"`**
+(template `0xcfb280`) and stores `&0xbbc7e8` at `0xea7e90` — confirmed
+live (the word reads `0x00bbc7e8`); `install` zeroes the hook
+structure, copies `[0xea7e90]` into the slot and fires the dispatcher
+`0xb9121c`. The console parser decoded too (section-6 `0x1567678`:
+`"MODE" + key-table name` or `<key-table name> + "ON"|"OFF"`, tables
+`0x17df6d0`/`0x17e0720`). The measured trigger state: **no USB op
+re-fires the slot** — a slot-marker discriminator (publish a marker
+word via fn3, submit, read: `install` copies the stock pointer in
+before any call, so the marker is never executed and survives iff
+install did not run) across 23 console lines (beep/CMD PROBE/SYS:
+/MODE REC/REC ON/UP OFF/help/…) on f5 and f6, plus f-code probes
+(f0/f8/f9/fa/fb/fc/f10 reject `{9,3}`, **f4 accepts console-style
+lines like f6**) — zero re-fires. fn3 RAM writes work (markers
+published and restored byte-exact, slot verified back to
+`0x00bbc7e8`). The `beep` tag emission is internal (UI beeps); in
+service mode nothing measured emits it, so the xpp-cmd-callback
+per-chunk trigger has **no pinned USB path on this body** — the
+transport needs a per-firmware trigger fact and possibly a different
+trigger design; the f5 handler's own grammar (wired, `{1,3}` on every
+line tried) remains the uncracked lead.
 
 ## 7. Next steps
 
