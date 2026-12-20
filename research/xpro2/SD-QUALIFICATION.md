@@ -143,6 +143,20 @@ here. The identify tool is `crates/usb/examples/ff80_identify.rs`.
    prefix. No further service-route traffic goes to this body without
    fresh authorization.
 
+0b. A first NOR-window attempt on 2026-12-21 (bounded, flag-enabled,
+   same tool path) is **recorded as inconclusive, wrong transport**:
+   two consecutive 32 KiB reads at 0xf0000000 returned content that
+   differs in ~48% of bytes between reads and matches neither the
+   CI control-region hash (`c739fbee…`, the DAT-inverted expectation)
+   nor each other — the window is not stable through the 0x200001
+   function-2 RAM-read path. The boot-ROM window reads stably through
+   it (three identical acquisitions); the NOR window does not. The
+   flash record names the correct transport: `xpp-cmd-callback`, with
+   the firmware's own `flash_read`/`flash_read_wait` routines at
+   alignment 4 (flash.generated.json `code_ranges`). Decoding that
+   command-callback transport and building a reader for it is the
+   prerequisite for the physical NOR rung; no NOR content is claimed.
+
 1. Rows 1–2 first: they have laboratory predictions, so they test whether
    the body matches the emulator's selector model before anything else.
 2. Rows 3–4 before any corrupt-data row, so a refusal can be attributed.
