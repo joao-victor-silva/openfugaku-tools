@@ -535,6 +535,22 @@ decoding that protocol (whose objects carry the handler
 remaining lead, and the live per-id slots at `0xe048fc` being zero
 says no tag is currently claimed in service mode.
 
+The protocol decode closed it further: `0x4aff0`, `0x4c0d4`,
+`0x566d8`, `0x4a2b0` and `0x49c7c` are the **section-0 (loader) kernel
+object-pool services** (id ≤ 0x7ffe, header magic check against
+`[ptr] & 7`, pool head `[0x5b984]`, counter `0x5be6c`, per-id table
+`0x62cfc+(id-1)*…`) — the trace tags are kernel objects and the
+register's continuation (`0xb9fe48+`) is attach plumbing through the
+generic error slot `0x10bd6b4` and `0xb9fc1c`. The walker `0xba9268`
+has no static callers: it is itself registered data-driven, as the
+tag pump — the log system's background drain over the `0xe32324`
+counter — and the claim path `0xba15f8` exists only inside it. So the
+beep emit is a beep-driver log write that only wakes the pump, and
+**no USB-reachable path produces one in service mode** — the
+per-chunk trigger verdict on this body is final at the decode level;
+the residual question is only which beep-driver call site would name
+it, which does not change the transport decision.
+
 ## 7. Next steps
 
 1. The bindings and links resolve (§5.3, §5.4), verified by
