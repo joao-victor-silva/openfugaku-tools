@@ -361,12 +361,13 @@ config getters load that pointer: family 7630 (getter) and 7639
 (X-T20 0xcd7404), and read or write the config byte at
 pointer + offset. The X-Pro2 members of both families verify
 byte-identically (0xb94708 getter, 0xb949c8 setter, offset calculator
-0xb94684) and name this body's pointer: **0xea7eb8**. The X-Pro2's
-firmware record carries no `generated_facts` yet, which is exactly
-the gap: the fact is `{address: 0xea7eb8, kind: pointer}`, and the
-family-7679 candidate alone "lacks one bounded flash base" because it
-reads from the fixed immediate 0xff3980 without loading the pointer.
-The defaults writer above the getters (X-T20 0xcd776c, family 54069,
+0xb94684) and name this body's pointer: **0xea7eb8**. The firmware
+record's `generated_facts.cfgdata_location` carries that fact
+(`{address: 15367864, kind: pointer}`, landed 2026-12-20 from this
+decode; the family-7679 candidate alone "lacks one bounded flash
+base" because it reads from the fixed immediate 0xff3980 without
+loading the pointer). The defaults writer above the getters (X-T20
+0xcd776c, family 54069,
 which walks the defaults table at 0xf5556c under the same pointer)
 has no corpus pair on the X-Pro2 and is the next anchor to hunt.
 
