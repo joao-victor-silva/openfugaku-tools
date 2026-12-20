@@ -173,6 +173,36 @@ What is *not* proven: timed `--actions` inputs (the X-Pro2 has no located
 `control-ids`/`control-links`, so there is no catalog contact wiring), and
 the kernel-entry application-startup record (§7).
 
+## 6b. Custom firmware PoC (2026-12-20)
+
+The plan's image gate makes a modified firmware provable: the boot refuses any
+image whose bytes differ from the plan's declared SHA-256, so a strict
+receipt over a hash-declared custom image is a boot of that image. Measured
+with the raw, uncompressed stage-2 loader (`loader.bin`, the mod pipeline's
+`FFBOOT` vehicle):
+
+- built `scripts/emulator/xpro2_application_plan.py` (the same script
+  family as the GFX 50R generator) — the outputs reproduce the handoff
+  digests byte-exact (`loader 77895318f4a15178…`, flash control
+  `c739fbeed409df7e…`);
+- authored a custom `loader.bin`: a four-byte `FMOD` marker at `0x38000`,
+  inside the loader image's tail 64 KiB of `0xff` padding (the executed code
+  lives far below), with the plan's `sha256` updated to the patched image;
+- **the custom firmware boots strict**: `counts_as_boot: true`,
+  `failure: null`, `unmodeled: []`, 2.16 guest-seconds — and execution is
+  provably untouched: per-core instruction counts byte-identical to the
+  stock run (`[0, 0]` delta) and the rendered LCD PNG byte-identical
+  (`5630b53dd4373cb9…`);
+- **the gate is live and verifies the right bytes**: the same custom
+  `loader.bin` under the stock plan hash is refused before any guest
+  instruction (`loader.bin differs from its declared SHA-256`), so the
+  strict receipt above ran the patched image, not the stock one.
+
+The resident main image inside `flash.bin` stays compressed (method4), so
+a loader patch is the byte-provable simplified path; patching the resident
+image means re-encoding, which is the mod pipeline's own step. Emulator
+verification never qualifies installation (§8 of the mod runbook).
+
 ## 7. Static-analysis gaps (the bring-up record)
 
 The generated status record (`catalog/progress/xpro2/5.11`) and the
