@@ -572,6 +572,30 @@ its caller is the service f_code dispatch; then whether that dispatch is
 a writable RAM table (a per-USB-op trigger by construction) or a
 compiled chain.
 
+**The dispatch verdict** (2026-12-20, the climb continued): the console
+family is the **settings/config shell**, not an event ring —
+`0x15681f0` is a config-value getter (224-byte rows with 12-byte cells,
+`0x30 '0'`/`0x78 'x'` hex prefixes, `'a'..'z'` ranges) that ends in the
+cfgdata getter `0xb94708`, and the pump/dispatch pair
+(`0x156772c`/`0x156777c`) walks those rows — `0x156777c` is a
+**computed jump table** (`ldrls pc,[pc,r0,lsl #2]`, 0x15 cases inline
+at `0x15677c0`) indexed by a name lookup at `0x17e7700`: a compiled
+switch. The live 14-word region `0xff3980` is device identity
+(`0x710008cb` = the USB id) plus packed flags, not handlers. A live
+cluster scan (seven globals regions, `0xe20000..0x10bb000`, 256-byte
+fn2 chunks — the read cap is the cfgdata page size, 512-byte requests
+are refused) found **no run of ≥4 consecutive words pointing into
+`main`/`section-6`/`section-0`** anywhere: no raw handler-pointer table
+in the service-adjacent RAM. With the command codes absent from code
+entirely and no pointer table in RAM, the f_code dispatch is a
+**compiled switch, not a writable table** — so there is no per-USB-op
+slot to publish into on this body. The two surviving transports are
+the landed callback slot (fires only on `beep` tag events — dead in
+service mode) and the **custom-loader route** the emulator PoC
+demonstrates: patch the code (the SD/FFBOOT path), which is
+program-NOR-writing territory gated by the physical checklist in
+`research/xpro2/NEXT-STEPS.md`, not a RAM publish.
+
 ## 7. Next steps
 
 1. The bindings and links resolve (§5.3, §5.4), verified by
