@@ -451,6 +451,31 @@ decode + sha256, declared sizes, the callback slot in resident BSS, the
 callback body hash equal to the corpus stock handler, and all four
 flash-record code ranges byte-equal to the corpus).
 
+**The helper.** The A32 helper is authored by
+`scripts/xpro2/flash_reader_author.py` (keystone assemble + capstone
+round-trip; no ARM toolchain assumed): entry saves `r4-r7, lr`, builds
+its request/result addresses with `movw`/`movt`, increments
+`result.calls` (`+8`), echoes `{source,size,destination}` from the
+request into the result (`+12/+16/+20`), calls
+`flash_read_wait(r0=destination, r1=source, r2=size, r3=flag 1)` via
+`blx rN`, stores the status (`+4`), writes `result.magic=1` (`+0`) and
+returns 0. Re-verified 2026-12-20 after context compaction: the image
+reproduces byte-identically (168 bytes, sha256
+`8c9228c02a09aa852c5fbe1577be86aa7e5af78654b9c165055e6ad0dfb49bc3`)
+and 22 contract checks pass — geometry (entry `+104`, request `+0x80`
+(16 B), result `+0x90` (24 B), in-image, non-overlapping, zeroed start),
+the full ABI above, and the baked stock reader `11597724` (`0xb0f79c`)
+equal to the flash record's `flash_read_wait`. Two facts stay open
+before a stage recipe can run: the arena `0x4c000000..+0x10000` must
+read all-zero on the live body (`Reservation::upload` refuses an
+occupied reservation — probe the window first, given the stall
+history), and the transport trigger hardcodes `f_code 5` +
+`"CMD PROBE\r\n"` with a Success-and-echo-5 require
+(`xpp.rs execute_command`) — measured on this body f5 rejects with
+`{1,3}` while f6 accepts, so the repo transport needs a per-firmware
+trigger fact and the f6 console path needs its dispatcher-reach test
+before staging.
+
 ## 7. Next steps
 
 1. The bindings and links resolve (§5.3, §5.4), verified by
