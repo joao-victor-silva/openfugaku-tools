@@ -371,7 +371,69 @@ loading the pointer). The defaults writer above the getters (X-T20
 which walks the defaults table at 0xf5556c under the same pointer)
 has no corpus pair on the X-Pro2 and is the next anchor to hunt.
 
-## 6. Next steps
+## 6. The flash-reader callback transport: the X-Pro2 slot
+
+The `xpp-cmd-callback` payload (crates/workflows `flash/xpp.rs`, guarded
+invocation in `usb/operations/callback.rs`) swaps a stock service callback
+word for a compiled A32 helper, fires it once per read chunk, and restores
+it. The facts, decoded from the corpus and verified against the live body
+(2026-12-20, all probes read-only, every session closed cleanly):
+
+- **slot** `0x10bad68` — a 32-bit word in the resident BSS gap
+  (`0xe33fec..0x1263000`, between the `main` and `section-6` units);
+  alignment 4. Live read: populated.
+- **stock original** `0xbbc7e8` — the registered handler, a 17-instruction
+  routine (`..+0x44`, sha256
+  `2f7a960a534e4cc51f871a5778935e4e011fffe7cc1bd6fca019e1ad3c363ac4`)
+  that zeroes a 0x5c-byte local record, copies the 29-byte template at
+  `0xcfb4c8` (`"SYS:INITCONT"`) into it and hands it to the system
+  command processor `0xabe18c`.
+- **dispatcher** `0xb9121c` (`..+0x24`, sha256
+  `2b3c38194c9ab0109f90ca3150610db20df60ee25d32c99132a6bf64436839b1`):
+  `ldr r3, [0x10ba610+0x758]; cmp r3, #0; <skip>; blx r3` — the
+  zero-skip stock dispatcher the profile checks pin when the slot is
+  empty, and the caller of the original otherwise.
+- **registration** `0xb919a8` (called from boot data, no static callers):
+  zeroes the hook structure at `0x10ba610`, copies its handler argument
+  into `+0x758` (the slot) and registers the dispatcher with the
+  subsystem at `0xb88ae8`.
+- **live state cross-checks**: the driver-ready gate `0xe31c24` reads 1
+  in service mode (matching the flash-read handler's own
+  `ldrb; cmp #1` gate), and the flash driver state word `0xe82637`
+  (the record's "flash driver initialized" magic `0x77686755`) reads 0
+  until the update flow initializes it — consistent with the transport
+  requiring the driver state before any stock read.
+- **helper ABI** (the payload contract, from the stock caller
+  `0xb94fa8` and `flash/xpp.rs::read_chunk`): the helper is called
+  through the slot with no arguments it may rely on, reads its
+  16-byte request object `{op=1, source, size, destination}` (u32 LE),
+  calls `flash_read_wait(r0=destination, r1=source, r2=size, r3=flag=1)`
+  at `0xb0f79c` (which builds the stock request
+  `{dest, src, len, flag, 1}` and tails through `flash_read` at
+  `0xb0f3d8`), then writes its 24-byte result
+  `{magic=1, status, calls+1, source, size, destination}` and returns 0.
+- **bulk window**: the staged `direct-query` E1 transfer buffer is
+  `0x4d41000`, 512 KiB (catalog `bulk.generated.json`: query base
+  `0x4d40fe0`, data offset 32, capacities `[524320]`) — the per-chunk
+  destination and `buffer_capacity`.
+- **trigger, open**: the Rust transport fires `CommandCode 0x200001`
+  with body `{f_code, 0, 0, 0, len} + text` per chunk. On this body the
+  op-family semantics were measured live: f_code 1 = log read, 2 = RAM
+  read, 3 = RAM write, **5 = key injection — which rejects every line
+  with `{err1: 1, err2: 3}` in service mode**, **6 = console submit —
+  which accepts any line** `{err1: 0}`, 7 = console response read
+  (returns zeros while no output is pending). The upstream `5 +
+  "CMD PROBE\r\n"` trigger (xpp.rs `execute_command`) does not parse
+  here; whether the op-6 console line reaches the dispatcher above, or
+  the slot only fires on the boot continuation, is the remaining
+  question before the profile's trigger is final.
+
+The callback profile is landed as `runtime/xpro2-511/callback.json`
+(schema `xpp-cmd-callback-v1`, the slot/original/body facts above);
+`flash/build.rs::prepare_xpp` recomputes the body check from the loaded
+units, so the profile itself carries no hashes.
+
+## 7. Next steps
 
 1. The bindings and links resolve (§5.3, §5.4), verified by
    `xpro2_bindings_locate_against_the_5_11_control_ids`
