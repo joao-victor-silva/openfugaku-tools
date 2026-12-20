@@ -1,8 +1,9 @@
 """Build a cross-firmware corpus index from catalog-verified update files.
 
 Usage:
-    uv run --locked python scripts/corpus/build_family_index.py \
-        [--library DIR] [--update FIRMWARE=PATH] [--out PATH] FIRMWARE_ID...
+    uv run --with capstone --locked python scripts/corpus/build_family_index.py \
+        [--library DIR] [--rename FROM=TO] [--update FIRMWARE=PATH] \
+        [--out PATH] FIRMWARE_ID...
 
 Each FIRMWARE_ID names a recipe in catalog/recovery/recipes.generated.json.
 Updates resolve first from --update FIRMWARE=PATH overrides, then from the
@@ -14,7 +15,10 @@ recipe's SHA-256 before a byte is decoded.
 Sections decode per the recipe regions. A32 function boundaries come from a
 word sweep: BL/BLX targets inside the image plus `STMDB sp!, {…lr}` prologue
 sites; only sections whose BL targets stay at least half in-image are indexed
-as code (data sections float near two percent). Prints per-section sweep
+as code (data sections float near two percent). With capstone available, each
+function range trims at its trailing literal pool (the first word that does
+not decode as ARM): the corpus's routine readers decode whole ranges and an
+enclosed pool would fail them. Prints per-section sweep
 stats and the built index stats, and saves the store for
 `fujimod.corpus.Index.open`.
 """
@@ -110,9 +114,15 @@ def resolve_update(firmware: str, library: Path, overrides: dict[str, Path]) -> 
 
 
 def sweep_functions(
-    base: int, data: bytes
+    base: int, data: bytes, md=None
 ) -> tuple[list[dict[str, object]], int, int, float]:
-    """A32 function starts: in-image BL/BLX targets plus push{…lr} prologues."""
+    """A32 function starts: in-image BL/BLX targets plus push{…lr} prologues.
+
+    With a capstone decoder, each range is trimmed at the first word that does
+    not decode as ARM: the corpus's routine readers decode whole ranges and
+    trailing literal pools would make them fail. The pool stays between the
+    trimmed range end and the next function start, unindexed as code.
+    """
     words = struct.unpack(f"<{len(data) // 4}I", data[: (len(data) // 4) * 4])
     end = base + len(words) * 4
     starts = {base}
@@ -144,8 +154,16 @@ def sweep_functions(
     ordered = sorted(start for start in starts if base <= start < end)
     functions: list[dict[str, object]] = []
     for start, following in zip(ordered, [*ordered[1:], end], strict=False):
-        if following - start >= MINIMUM_FUNCTION_BYTES:
-            functions.append({"address": start, "ranges": [[start, following]]})
+        if following - start < MINIMUM_FUNCTION_BYTES:
+            continue
+        end_of_code = following
+        if md is not None:
+            body = data[start - base : following - base]
+            decoded = sum(1 for _ in md.disasm(body, start)) * 4
+            if decoded < len(body):
+                end_of_code = start + decoded  # trim the trailing literal pool
+        if end_of_code - start >= MINIMUM_FUNCTION_BYTES:
+            functions.append({"address": start, "ranges": [[start, end_of_code]]})
     return functions, branches, in_image, ratio
 
 
@@ -156,6 +174,13 @@ def main() -> None:
         type=Path,
         default=Path(os.environ.get("FUJIMOD_FIRMWARE_LIBRARY", "firmware")),
         help="firmware fetch directory holding source records (default: FUJIMOD_FIRMWARE_LIBRARY or firmware/)",
+    )
+    parser.add_argument(
+        "--rename",
+        action="append",
+        default=[],
+        metavar="FROM=TO",
+        help="rename a recipe region before it names a unit (repeatable)",
     )
     parser.add_argument(
         "--update",
@@ -182,15 +207,25 @@ def main() -> None:
         if digest != str(recipe["source_sha256"]):
             raise SystemExit(f"{firmware_id}: {path} is not the catalogued update")
         print(f"{firmware_id}: update verified {digest[:16]}…")
+        renames = dict(
+            entry.split("=", 1) for entry in args.rename
+        )
+        md = None
+        try:
+            from capstone import Cs, CS_ARCH_ARM, CS_MODE_ARM
+
+            md = Cs(CS_ARCH_ARM, CS_MODE_ARM)
+        except ImportError:  # run with: uv run --with capstone
+            pass
         selections = [
-            (name, dat_offset, decoded_size, address, True, method4)
+            (renames.get(name, name), dat_offset, decoded_size, address, True, method4)
             for name, dat_offset, decoded_size, address, method4 in recipe_regions(
                 recipe
             )
         ]
         for unit in firmware.decode(blob, selections).units:
             functions, branches, in_image, ratio = sweep_functions(
-                unit.base, unit.bytes
+                unit.base, unit.bytes, md
             )
             executable = (
                 branches >= MINIMUM_BRANCHES and ratio >= MINIMUM_IN_IMAGE_RATIO
