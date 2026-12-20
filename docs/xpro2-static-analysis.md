@@ -433,6 +433,24 @@ The callback profile is landed as `runtime/xpro2-511/callback.json`
 `flash/build.rs::prepare_xpp` recomputes the body check from the loaded
 units, so the profile itself carries no hashes.
 
+**The load map.** The DAT's own section table (recipe region
+`section-table`, plan `0x950000`, 1024 bytes) is the firmware's load map:
+36-byte rows from the row-array root `0x950040` — a signed id byte at
+row+0 (`0xff` terminates; the loader walks them in `find_row` at loader
+`0xc08` via `ldrb [r2, #0x24]!`), then `w1` load base, `w2` declared
+extent, `w3` end, `w4` **BSS size**, `w5`/`w6` the 64 KiB-rounded DAT
+offset/allocation, `w7` 32 bits, `w8` the compression flag (1 = method4).
+Section-5's BSS `0xe34000..+0x42f000` ends exactly at section-6's base
+and covers the callback slot; section-6's `0x18e3000..+0x6d5000` ends at
+section-7's. Section-7 rides a second root (`0x9501c8`, a bank-style
+sub-table), so it stays out of the authored map.
+`runtime/xpro2-511/load-map.json` lands the pinned units — loader
+(`kernel`), main and section-6 (`resident`) — and verifies offline
+against `prepare_xpp`'s own checks: 19 stage checks pass (per-unit
+decode + sha256, declared sizes, the callback slot in resident BSS, the
+callback body hash equal to the corpus stock handler, and all four
+flash-record code ranges byte-equal to the corpus).
+
 ## 7. Next steps
 
 1. The bindings and links resolve (§5.3, §5.4), verified by
